@@ -1,0 +1,12 @@
+{
+  "name": "seenly-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Seenly for the browser: local-first tracker for anime, series and movies",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\""
+  }
+}
