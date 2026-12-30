@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Episodes the last tap marked, and the status before it, so it can be taken back. */
+data class EpisodesMark(val episodeIds: List<Long>, val previousStatus: WatchStatus)
+
 data class DetailsUiState(
     val loading: Boolean = true,
     val media: Media? = null,
@@ -39,6 +42,8 @@ data class DetailsUiState(
     val error: AppError? = null,
     /** Set when this title transitions into COMPLETED; shown once as a snackbar. */
     val completionNotice: CompletionNotice? = null,
+    val lastMark: EpisodesMark? = null,
+    val today: LocalDate = LocalDate.now(),
 )
 
 private data class CoreData(
@@ -97,6 +102,7 @@ class DetailsViewModel(
                     lists = personalData.lists,
                     memberships = personalData.memberships,
                     favorite = personalData.favorite,
+                    today = container.clock.today(),
                 )
             }.catch { failure ->
                 _state.update { it.copy(loading = false, error = AppError.Unknown(failure)) }
@@ -107,6 +113,7 @@ class DetailsViewModel(
                         deleted = current.deleted,
                         error = current.error,
                         completionNotice = current.completionNotice,
+                        lastMark = current.lastMark,
                     )
                 }
             }
@@ -139,19 +146,48 @@ class DetailsViewModel(
 
     fun markMovieWatched() = act { container.watchRepository.markMovieWatched(mediaId) }
 
-    fun toggleEpisode(episode: Episode) = act {
-        if (episode.watched) {
-            container.watchRepository.markEpisodeUnwatched(episode.id)
-        } else {
-            container.watchRepository.markEpisodeWatched(episode.id)
-        }
+    fun markEpisode(episode: Episode) = mark(listOf(episode.id))
+
+    fun unmarkEpisode(episode: Episode) =
+        act { container.watchRepository.markEpisodesUnwatched(mediaId, listOf(episode.id)) }
+
+    /** Marks [episode] and every earlier one of its season. Other seasons are left alone. */
+    fun markUpTo(episode: Episode) {
+        val season = _state.value.episodes.filter { it.seasonId == episode.seasonId }
+        mark(season.take(season.indexOfFirst { it.id == episode.id } + 1).map { it.id })
     }
 
     fun markSeasonWatched(seasonId: Long) =
-        act { container.watchRepository.markSeasonWatched(seasonId) }
+        mark(_state.value.episodes.filter { it.seasonId == seasonId && it.hasAired(_state.value.today) }.map { it.id })
 
-    fun markPreviousEpisodes(episodeId: Long) =
-        act { container.watchRepository.markPreviousEpisodesWatched(episodeId) }
+    private fun mark(episodeIds: List<Long>) {
+        val before = _state.value.summary?.status ?: WatchStatus.PLAN_TO_WATCH
+        act {
+            container.watchRepository.markEpisodesWatched(mediaId, episodeIds).also { result ->
+                if (result is Outcome.Success && result.value.isNotEmpty()) {
+                    _state.update { it.copy(lastMark = EpisodesMark(result.value, before)) }
+                }
+            }
+        }
+    }
+
+    fun undo(mark: EpisodesMark) {
+        markShown()
+        act {
+            val result = container.watchRepository.markEpisodesUnwatched(mediaId, mark.episodeIds)
+            // Not for Completed: setting that again would mark every episode.
+            val restore = mark.previousStatus != WatchStatus.WATCHING && mark.previousStatus != WatchStatus.COMPLETED
+            if (result is Outcome.Success && restore) {
+                container.watchRepository.setStatus(mediaId, mark.previousStatus)
+            } else {
+                result
+            }
+        }
+    }
+
+    fun markShown() {
+        _state.update { it.copy(lastMark = null) }
+    }
 
     fun setCurrentEpisode(episodeId: Long) =
         act { container.watchRepository.setCurrentEpisode(mediaId, episodeId) }

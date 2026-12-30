@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Seenly live phone</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100% }
+  body { background: #0b090c; color: #f7f1f6; font: 14px/1.4 system-ui, sans-serif; display: flex; justify-content: center; align-items: center; gap: 24px; overflow: hidden }
+  #phone { position: relative; width: 375px; height: 812px; flex: none }
+  canvas { width: 375px; height: 812px; display: block; background: #151216; touch-action: none; outline: none }
+  #keys { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none }
+  aside { width: 210px; display: grid; gap: 12px }
+  aside button { font: inherit; color: inherit; background: #322a36; border: 0; border-radius: 12px; padding: 12px; cursor: pointer }
+  aside p { color: #bbaebd }
+  #note, #busy { position: absolute; left: 12px; right: 12px; padding: 10px 14px; border-radius: 12px; pointer-events: none; opacity: 0; transition: opacity .2s; white-space: pre-wrap; max-height: 60%; overflow: hidden }
+  #note { top: 12px; background: #f7f1f6; color: #1d1620 }
+  #busy { bottom: 92px; background: #5b3fd1 }
+  .on { opacity: 1 !important }
+  @media (max-width: 640px) { aside { display: none } body { align-items: flex-start } }
+</style>
+<div id="phone"><textarea id="keys" aria-label="Type here to type in the app" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><canvas width="375" height="812" aria-label="Seenly running in simulated Android"></canvas><div id="note" role="status"></div><div id="busy" role="status"></div></div>
+<aside>
+  <button id="back">Back (Esc)</button>
+  <button id="fresh">Start again with new test data</button>
+  <p>Drag or use the wheel to scroll. Click a field, then type. The browser's Back button works too.</p>
+  <p id="speed"></p>
+</aside>
+<script>
+const $ = (s) => document.querySelector(s), canvas = $('canvas'), keys = $('#keys'), pen = canvas.getContext('2d');
+let seq = 0, queue = [], sending = false, noteTimer;
+const stats = window.stats = { inputs: new Map(), click: [], draws: [], render: [] };
+
+function show(el, text, forMs) { el.textContent = text; el.classList.toggle('on', !!text); if (forMs) { clearTimeout(noteTimer); noteTimer = setTimeout(() => el.classList.remove('on'), forMs); } }
+async function flush() {
+  if (sending) return; sending = true;
+  while (queue.length) { const body = queue.join('\n'); queue = []; try { await fetch('/input', { method: 'POST', body }); } catch { break; } }
+  sending = false;
+}
+function send(...words) { queue.push([++seq, ...words].join(' ')); flush(); return seq; }
+
+function draw(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset), [last, w, h, top, bottom, took] = [0, 4, 8, 12, 16, 20].map((i) => v.getInt32(i));
+  if (canvas.width !== w) { canvas.width = w; canvas.height = h; }
+  if (bottom > top) pen.putImageData(new ImageData(new Uint8ClampedArray(bytes.slice(24).buffer), w, bottom - top), 0, top);
+  const now = performance.now();
+  if (bottom > top) { stats.draws.push(now); stats.render.push(took / 100); }
+  for (const [id, at] of stats.inputs) if (id <= last && bottom > top) { stats.click.push(now - at); stats.inputs.delete(id); $('#speed').textContent = `Last click: ${Math.round(now - at)} ms`; }
+}
+async function listen() {
+  for (;;) {
+    try {
+      const reader = (await fetch('/screen')).body.getReader();
+      let buf = new Uint8Array(1 << 23), have = 0;
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        if (have + value.length > buf.length) { const b = new Uint8Array((have + value.length) * 2); b.set(buf.subarray(0, have)); buf = b; }
+        buf.set(value, have); have += value.length;
+        let at = 0;
+        while (have - at >= 5) {
+          const size = new DataView(buf.buffer, at + 1).getUint32(0); if (have - at < 5 + size) break;
+          const body = buf.subarray(at + 5, at + 5 + size), kind = buf[at];
+          if (kind === 1) draw(body); else { const t = new TextDecoder().decode(body); kind === 3 ? show($('#note'), t, 5000) : show($('#busy'), t); }
+          at += 5 + size;
+        }
+        buf.copyWithin(0, at, have); have -= at;
+      }
+    } catch {}
+    show($('#busy'), 'The live phone has stopped. Start it again with: node livephone/start.mjs');
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+const at = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left).toFixed(1), (e.clientY - r.top).toFixed(1), Math.round(e.timeStamp)]; };
+let down = false;
+canvas.onpointerdown = (e) => { if (e.button) return; down = true; try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); keys.focus(); send('down', ...at(e)); };
+canvas.onpointermove = (e) => { if (down) send('move', ...at(e)); };
+canvas.onpointerup = (e) => { if (!down) return; down = false; stats.inputs.set(send('up', ...at(e)), performance.now()); };
+canvas.onpointercancel = (e) => { if (down) { down = false; send('cancel', ...at(e)); } };
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); send('wheel', ...at(e).slice(0, 2), (e.deltaY / (e.deltaMode ? 3 : 100)).toFixed(3)); }, { passive: false });
+const text64 = (t) => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+const back = () => send('back');
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); return back(); }
+  if (e.ctrlKey || e.metaKey || document.activeElement !== keys || e.isComposing) return;
+  if (['Backspace', 'Delete', 'Enter', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); send('key', e.key); }
+});
+// A real text box takes the typing, so every language, keyboard and paste works.
+function typed() { const t = keys.value; keys.value = ''; if (t) stats.inputs.set(send('text', text64(t)), performance.now()); }
+keys.addEventListener('input', (e) => { if (!e.isComposing) typed(); });
+keys.addEventListener('compositionend', typed);
+history.pushState(1, ''); addEventListener('popstate', () => { history.pushState(1, ''); back(); });
+$('#back').onclick = () => { back(); keys.focus(); };
+$('#fresh').onclick = () => fetch('/fresh', { method: 'POST' });
+keys.focus(); listen();
+</script>
+</html>

@@ -7,8 +7,10 @@ import com.seenly.app.seedMovie
 import com.seenly.app.seedSeries
 import com.seenly.app.core.common.Outcome
 import com.seenly.app.core.database.SeenlyDatabase
+import com.seenly.app.data.local.entity.EpisodeEntity
 import com.seenly.app.data.local.entity.MediaEntity
 import com.seenly.app.data.local.entity.ProgressEntity
+import com.seenly.app.data.local.entity.SeasonEntity
 import com.seenly.app.domain.model.WatchStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -287,5 +289,77 @@ class WatchRepositoryTest {
         assertEquals(WatchStatus.COMPLETED, summary.status)
         assertEquals(TestSupport.clock.today(), summary.completionDate)
         assertEquals(1, db.watchEventDao().completedCountForMedia(movieId))
+    }
+
+    @Test
+    fun `marking several episodes reports only the new ones and undo keeps the rest`() = runBlocking {
+        val series = db.seedSeries(episodesPerSeason = 4)
+        repository.markEpisodeWatched(series.episodeIds[0])
+
+        val marked = repository.markEpisodesWatched(series.mediaId, series.episodeIds.take(3))
+
+        val newIds = (marked as Outcome.Success).value
+        assertEquals(series.episodeIds.subList(1, 3).toSet(), newIds.toSet())
+        assertEquals(3, repository.observeProgressSummary(series.mediaId).first().episodesWatched)
+
+        assertTrue(repository.markEpisodesUnwatched(series.mediaId, newIds) is Outcome.Success)
+
+        val summary = repository.observeProgressSummary(series.mediaId).first()
+        assertEquals(1, summary.episodesWatched)
+        assertEquals(WatchStatus.WATCHING, summary.status)
+        assertEquals(series.episodeIds[1], summary.nextEpisode?.id)
+    }
+
+    @Test
+    fun `undoing the last episode reopens a completed series`() = runBlocking {
+        val series = db.seedSeries()
+        val marked = repository.markEpisodesWatched(series.mediaId, series.episodeIds)
+        assertEquals(WatchStatus.COMPLETED, repository.observeProgressSummary(series.mediaId).first().status)
+
+        repository.markEpisodesUnwatched(series.mediaId, listOf((marked as Outcome.Success).value.last()))
+
+        assertEquals(WatchStatus.WATCHING, repository.observeProgressSummary(series.mediaId).first().status)
+    }
+
+    @Test
+    fun `recent activity lists episodes of the same day newest first`() = runBlocking {
+        val series = db.seedSeries(episodesPerSeason = 3)
+        repository.markEpisodesWatched(series.mediaId, series.episodeIds)
+
+        val recent = db.watchEventDao().observeRecentActivity(2).first()
+
+        assertEquals(listOf(3, 2), recent.map { it.episodeNumber })
+    }
+
+    @Test
+    fun `a series seen before keeps its air dates and skips what has not aired`() = runBlocking {
+        val today = TestSupport.clock.today()
+        val mediaId = db.seedMovie(title = "Seen long ago", type = "ANIME_SERIES")
+        val seasonId = db.seasonDao().insert(SeasonEntity(mediaId = mediaId, number = 1, title = "Season 1", episodeCount = 3))
+        val dates = listOf(today.minusYears(2), today.minusYears(2).plusWeeks(1), today.plusWeeks(1))
+        dates.forEachIndexed { index, date ->
+            db.episodeDao().insert(
+                EpisodeEntity(mediaId = mediaId, seasonId = seasonId, number = index + 1, airDate = date.toString()),
+            )
+        }
+
+        assertTrue(repository.markSeenBefore(mediaId) is Outcome.Success)
+        assertTrue(repository.markSeenBefore(mediaId) is Outcome.Success)
+
+        assertEquals(dates.take(2), repository.observeHistory(mediaId).first().map { it.localDate }.sorted())
+        assertEquals(WatchStatus.WATCHING, repository.observeProgressSummary(mediaId).first().status)
+    }
+
+    @Test
+    fun `a film seen before is completed on its release day`() = runBlocking {
+        val released = TestSupport.clock.today().minusYears(5)
+        val mediaId = db.mediaDao().insert(
+            MediaEntity(type = "MOVIE", title = "Old film", releaseDate = released.toString(), addedAt = 1, lastModifiedAt = 1),
+        )
+
+        assertTrue(repository.markSeenBefore(mediaId) is Outcome.Success)
+
+        assertEquals(listOf(released), repository.observeHistory(mediaId).first().map { it.localDate })
+        assertEquals(WatchStatus.COMPLETED, repository.observeProgressSummary(mediaId).first().status)
     }
 }

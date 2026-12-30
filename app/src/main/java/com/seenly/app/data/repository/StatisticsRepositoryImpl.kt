@@ -17,6 +17,7 @@ import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.UpcomingEpisode
 import com.seenly.app.domain.model.WatchStatus
+import com.seenly.app.domain.model.nextToWatch
 import com.seenly.app.domain.repository.StatisticsRepository
 import com.seenly.app.domain.statistics.CompletedViewing
 import com.seenly.app.domain.statistics.GoalProgressCalculator
@@ -41,6 +42,7 @@ class StatisticsRepositoryImpl(
     private val mediaDao = db.mediaDao()
     private val eventDao = db.watchEventDao()
     private val episodeDao = db.episodeDao()
+    private val seasonDao = db.seasonDao()
     private val progressDao = db.progressDao()
     private val goalDao = db.goalDao()
 
@@ -112,9 +114,22 @@ class StatisticsRepositoryImpl(
         }
             .map { entries ->
                 entries.map { entry ->
+                    val episodes = episodeDao.orderedForMedia(entry.media.id)
+                    val watched = eventDao.watchedEpisodeIds(entry.media.id).toSet()
+                    val today = clock.today()
+                    val next = nextToWatch(
+                        ordered = episodes,
+                        watched = { it.id in watched },
+                        aired = { it.airDate.toLocalDateOrNull()?.isAfter(today) != true },
+                    )
+                    val season = next?.let { seasonDao.getById(it.seasonId) }
+                    val inSeason = episodes.filter { it.seasonId == next?.seasonId }
                     ContinueWatchingItem(
                         entry = entry,
-                        nextEpisode = episodeDao.firstUnwatched(entry.media.id)?.toDomain(),
+                        nextEpisode = next?.toDomain(),
+                        seasonNumber = season?.number,
+                        seasonWatched = inSeason.count { it.id in watched },
+                        seasonTotal = maxOf(inSeason.size, season?.episodeCount ?: 0),
                     )
                 }
             }

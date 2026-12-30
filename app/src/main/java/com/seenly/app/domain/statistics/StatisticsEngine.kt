@@ -77,6 +77,8 @@ data class StatisticsSnapshot(
     val monthly: List<MonthlyViewing> = emptyList(),
     val yearly: List<YearActivity> = emptyList(),
     val dailyActivity: Map<LocalDate, Int> = emptyMap(),
+    /** Known minutes per day and category; days of unknown length only appear in [dailyActivity]. */
+    val dailyMinutes: Map<LocalDate, Map<MediaCategory, Int>> = emptyMap(),
     val genreDistribution: List<NameCount> = emptyList(),
     val categoryDistribution: List<CategoryCount> = emptyList(),
     val averageRating: Double? = null,
@@ -165,6 +167,11 @@ object StatisticsEngine {
         val unknownRuntimeCount = viewings.size - knownRuntimeViewings.size
 
         val daily = viewings.groupingBy { it.localDate }.eachCount().toSortedMap()
+
+        val dailyMinutes = knownRuntimeViewings.groupBy { it.localDate }.mapValues { (_, dayViewings) ->
+            dayViewings.groupBy { it.mediaType.category }
+                .mapValues { (_, sameKind) -> sameKind.sumOf { it.minutes ?: 0 } }
+        }
 
         val monthly = viewings.groupBy { YearMonth.from(it.localDate) }
             .map { (month, monthViewings) ->
@@ -263,6 +270,7 @@ object StatisticsEngine {
             monthly = monthly,
             yearly = yearly,
             dailyActivity = daily,
+            dailyMinutes = dailyMinutes,
             genreDistribution = genreDistribution,
             categoryDistribution = categoryDistribution,
             averageRating = averageRating,

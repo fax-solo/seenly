@@ -17,6 +17,8 @@ import com.seenly.app.core.network.jikanRetrofit
 import com.seenly.app.core.network.tvmazeRetrofit
 import com.seenly.app.core.preferences.DataStoreSettingsRepository
 import com.seenly.app.data.backup.BackupRepositoryImpl
+import com.seenly.app.data.sync.PcSyncRepositoryImpl
+import com.seenly.app.data.sync.PcSyncWorker
 import com.seenly.app.data.remote.anilist.AniListApi
 import com.seenly.app.data.remote.anilist.AniListProvider
 import com.seenly.app.data.remote.cinemeta.CinemetaApi
@@ -39,6 +41,7 @@ import com.seenly.app.domain.repository.CatalogRepository
 import com.seenly.app.domain.repository.GoalsRepository
 import com.seenly.app.domain.repository.LibraryRepository
 import com.seenly.app.domain.repository.ListsRepository
+import com.seenly.app.domain.repository.PcSyncRepository
 import com.seenly.app.domain.repository.SettingsRepository
 import com.seenly.app.domain.repository.StatisticsRepository
 import com.seenly.app.domain.repository.WatchRepository
@@ -46,6 +49,8 @@ import com.seenly.app.notifications.NotificationScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
@@ -151,7 +156,13 @@ class AppContainer(private val application: Application) {
         )
     }
 
-    val backupRepository: BackupRepository by lazy {
+    val backupRepository: BackupRepository get() = backup
+
+    val pcSyncRepository: PcSyncRepository by lazy {
+        PcSyncRepositoryImpl(application, backup, watchRepository, clock, dispatchers)
+    }
+
+    private val backup by lazy {
         BackupRepositoryImpl(
             context = application,
             db = database,
@@ -179,6 +190,13 @@ class AppContainer(private val application: Application) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Called when the app comes to the front, so what was watched on the PC is there. */
+    fun syncWithPc() {
+        val state = pcSyncRepository.state.value
+        if (!state.paired || clock.nowMillis() - (state.lastSyncAt ?: 0) < 60_000) return
+        scope.launch { pcSyncRepository.sync() }
+    }
+
     /**
      * Starts long-lived observers exactly once. Kept deliberately small: channel
      * localization, built-in lists, completion notifications and cache housekeeping.
@@ -196,6 +214,13 @@ class AppContainer(private val application: Application) {
         scope.launch {
             settingsRepository.settings.collect { settings ->
                 NotificationScheduler.createChannels(application, settings.language)
+            }
+        }
+
+        // Background checks run only while a PC is paired.
+        scope.launch {
+            pcSyncRepository.state.map { it.paired }.distinctUntilChanged().collect { paired ->
+                runCatching { PcSyncWorker.schedule(application, paired) }
             }
         }
 

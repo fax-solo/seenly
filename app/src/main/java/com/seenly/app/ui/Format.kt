@@ -6,6 +6,7 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
@@ -17,20 +18,28 @@ import java.util.Locale
  * in the system language after an in-app language switch.
  */
 @Composable
-private fun appLocale(): Locale = LocalConfiguration.current.locales[0]
+fun appLocale(): Locale = LocalConfiguration.current.locales[0]
 
 @Composable
 fun LocalDate.formatMedium(): String =
-    format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(appLocale()))
+    format(dateFormat(FormatStyle.MEDIUM, appLocale()))
 
 @Composable
 fun LocalDate.formatShort(): String =
-    format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(appLocale()))
+    format(dateFormat(FormatStyle.SHORT, appLocale()))
+
+// Digits follow the language too, as they do in every other number on screen.
+private fun dateFormat(style: FormatStyle, locale: Locale): DateTimeFormatter =
+    DateTimeFormatter.ofLocalizedDate(style).withLocale(locale).withDecimalStyle(DecimalStyle.of(locale))
+
+/** A year in the app's digits, without a thousands separator. */
+@Composable
+fun formatYear(year: Int): String = String.format(appLocale(), "%d", year)
 
 @Composable
 fun YearMonth.formatMonthYear(): String {
     val monthName = month.getDisplayName(TextStyle.FULL, appLocale())
-    return "$monthName $year"
+    return "$monthName ${formatYear(year)}"
 }
 
 @Composable
@@ -49,6 +58,11 @@ fun formatHours(minutes: Long): String =
 
 @Composable
 fun formatHours(minutes: Int): String = formatHours(minutes.toLong())
+
+/** Whole hours once there are ten of them; a decimal before that. */
+@Composable
+fun formatHoursShort(minutes: Long): String =
+    if (minutes >= 600 || minutes == 0L) formatNumber((minutes + 30) / 60) else formatHours(minutes)
 
 @Composable
 fun formatNumber(value: Int): String =

@@ -28,8 +28,10 @@ import com.seenly.app.domain.model.ThemeMode
 import com.seenly.app.domain.model.UpcomingEpisode
 import com.seenly.app.domain.model.WatchEvent
 import com.seenly.app.domain.model.WatchStatus
+import com.seenly.app.domain.model.PcSyncState
 import com.seenly.app.domain.providers.Paged
 import com.seenly.app.domain.providers.ProviderInfo
+import com.seenly.app.domain.providers.ProviderLink
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
 import com.seenly.app.domain.statistics.StatisticsSnapshot
@@ -66,13 +68,31 @@ interface LibraryRepository {
 }
 
 interface WatchRepository {
+    /**
+     * Stores viewings from the paired PC. Safe to repeat: known viewings are skipped.
+     * Returns how many were new.
+     */
+    suspend fun recordSynced(watches: List<com.seenly.app.domain.model.SyncedWatch>): Outcome<Int>
+
     fun observeProgressSummary(mediaId: Long): Flow<ProgressSummary>
     fun observeHistory(mediaId: Long): Flow<List<WatchEvent>>
     suspend fun markEpisodeWatched(episodeId: Long, date: LocalDate? = null): Outcome<Unit>
     suspend fun markEpisodeUnwatched(episodeId: Long): Outcome<Unit>
     suspend fun markSeasonWatched(seasonId: Long): Outcome<Unit>
+
+    /** Marks several episodes of one title at once. Returns only those that were not watched before. */
+    suspend fun markEpisodesWatched(mediaId: Long, episodeIds: List<Long>): Outcome<List<Long>>
+
+    /** Undoes [markEpisodesWatched] for exactly [episodeIds]. */
+    suspend fun markEpisodesUnwatched(mediaId: Long, episodeIds: List<Long>): Outcome<Unit>
     suspend fun markPreviousEpisodesWatched(episodeId: Long): Outcome<Unit>
     suspend fun markMovieWatched(mediaId: Long, date: LocalDate? = null): Outcome<Unit>
+
+    /**
+     * Marks a title watched some unknown time ago: each episode on the day it aired, a film
+     * on its release day. Today's and this month's hours stay what they were.
+     */
+    suspend fun markSeenBefore(mediaId: Long): Outcome<Unit>
     suspend fun recordRewatch(mediaId: Long, episodeId: Long? = null): Outcome<Unit>
 
     /**
@@ -151,6 +171,9 @@ interface CatalogRepository {
     ): Outcome<Long>
     suspend fun refresh(mediaId: Long): Outcome<Unit>
     fun observeLibraryMatch(provider: ProviderId, externalId: String): Flow<Long?>
+
+    /** Every provider title that is in the library, with its library id. */
+    fun observeLibraryLinks(): Flow<Map<ProviderLink, Long>>
     suspend fun providerRecommendations(mediaId: Long): Outcome<List<ProviderMedia>>
 
     /**
@@ -195,6 +218,18 @@ data class BackupSummary(
     val schemaVersion: Int = 1,
     val exportedAt: Long? = null,
 )
+
+/** Brings viewings finished on the user's PC into this library over the local network. */
+interface PcSyncRepository {
+    val state: kotlinx.coroutines.flow.StateFlow<PcSyncState>
+
+    /** Pairs and syncs at once; [address] is only needed when the PC cannot be found by itself. */
+    suspend fun pair(code: String, address: String? = null): Outcome<Int>
+
+    /** Returns how many viewings were added. */
+    suspend fun sync(): Outcome<Int>
+    suspend fun unpair()
+}
 
 interface BackupRepository {
     suspend fun export(uri: Uri): Outcome<BackupSummary>

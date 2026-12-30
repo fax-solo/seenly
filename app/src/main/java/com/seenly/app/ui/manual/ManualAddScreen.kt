@@ -1,8 +1,10 @@
 package com.seenly.app.ui.manual
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,50 +14,48 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.AppContainer
 import com.seenly.app.R
 import com.seenly.app.domain.model.MediaType
-import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.appErrorText
+import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.DatePickerModal
+import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.PageHeader
+import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.mediaTypeLabel
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.seenlyViewModel
 import java.time.LocalDate
+import kotlinx.coroutines.flow.take
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualAddScreen(
     container: AppContainer,
@@ -87,14 +87,7 @@ fun ManualAddScreen(
             .fillMaxSize()
             .imePadding(),
     ) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.manual_add_title)) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
-                }
-            },
-            actions = {
+        PageHeader(title = stringResource(R.string.manual_add_title), onBack = onBack) {
                 if (state.saving) {
                     CircularProgressIndicator(
                         modifier = Modifier
@@ -103,7 +96,7 @@ fun ManualAddScreen(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    TextButton(
+                    Button(
                         onClick = {
                             viewModel.save(
                                 title = title,
@@ -121,14 +114,13 @@ fun ManualAddScreen(
                         enabled = title.isNotBlank(),
                     ) { Text(stringResource(R.string.save)) }
                 }
-            },
-        )
+        }
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (errorText != null) {
@@ -157,17 +149,16 @@ fun ManualAddScreen(
                 text = stringResource(R.string.manual_type),
                 style = MaterialTheme.typography.titleSmall,
             )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(MediaType.entries.toList()) { option ->
-                    FilterChip(
-                        selected = type == option,
-                        onClick = { type = option },
-                        label = { Text(mediaTypeLabel(option)) },
-                    )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MediaType.entries.forEach { option ->
+                    ChoicePill(mediaTypeLabel(option), selected = type == option, onClick = { type = option })
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { showDatePicker = true }) {
+                QuietButton(onClick = { showDatePicker = true }) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -230,7 +221,7 @@ fun ManualAddScreen(
             Box(Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.manual_offline_note),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

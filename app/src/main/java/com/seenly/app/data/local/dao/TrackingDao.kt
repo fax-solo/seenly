@@ -112,7 +112,7 @@ interface WatchEventDao {
         LEFT JOIN episode e ON e.id = w.episodeId
         LEFT JOIN season s ON s.id = e.seasonId
         WHERE w.completedAt IS NOT NULL
-        ORDER BY COALESCE(w.completedAt, w.startedAt) DESC
+        ORDER BY COALESCE(w.completedAt, w.startedAt) DESC, w.id DESC
         """,
     )
     fun observeAllActivity(): Flow<List<ActivityRow>>
@@ -129,7 +129,7 @@ interface WatchEventDao {
         LEFT JOIN episode e ON e.id = w.episodeId
         LEFT JOIN season s ON s.id = e.seasonId
         WHERE w.completedAt IS NOT NULL
-        ORDER BY COALESCE(w.completedAt, w.startedAt) DESC
+        ORDER BY COALESCE(w.completedAt, w.startedAt) DESC, w.id DESC
         LIMIT :limit
         """,
     )

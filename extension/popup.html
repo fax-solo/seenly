@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Seenly</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><img src="icons/48.png" alt="" width="24" height="24"><b>Seenly</b><button id="open">Open app</button></header>
+  <div id="access" hidden><p>Seenly needs permission to see videos on the sites you visit.</p><button id="grant" class="primary">Allow access</button></div>
+  <section id="now" aria-live="polite"><p class="muted">Checking…</p></section>
+  <label><input type="checkbox" id="tracking"> Track what I watch</label>
+  <label id="site-row" hidden><input type="checkbox" id="site"> <span>Track <b id="host"></b></span></label>
+  <script src="popup.js"></script>
+</body>
+</html>

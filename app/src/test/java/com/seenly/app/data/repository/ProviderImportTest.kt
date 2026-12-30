@@ -77,6 +77,34 @@ class ProviderImportTest {
     )
 
     @Test
+    fun `an anime film is recognized when another catalogue calls it a film`() = runBlocking {
+        val mediaId = (library.addManual(
+            ManualMediaInput(title = "Spirited Away", type = MediaType.ANIME_MOVIE),
+        ) as Outcome.Success).value
+        val catalog = CatalogRepositoryImpl(db, TestSupport.clock, TestSupport.dispatchers, emptyList())
+        val film = ProviderMedia(
+            provider = ProviderId.CINEMETA,
+            externalId = "movie/tt0245429",
+            type = MediaType.MOVIE,
+            title = "Spirited Away",
+        )
+
+        assertEquals(mediaId, catalog.findPotentialLocalMatch(film))
+        assertEquals(null, catalog.findPotentialLocalMatch(film.copy(type = MediaType.TV_SERIES)))
+
+        ProviderImport.persistDetails(
+            db = db,
+            details = ProviderMediaDetails(media = film),
+            now = TestSupport.clock.nowMillis(),
+            linkToMediaId = mediaId,
+        )
+
+        assertEquals(MediaType.ANIME_MOVIE, library.getMedia(mediaId)!!.type)
+        val links = catalog.observeLibraryLinks().first()
+        assertEquals(mapOf(ProviderLink(ProviderId.CINEMETA, "movie/tt0245429") to mediaId), links)
+    }
+
+    @Test
     fun `refresh preserves personal fields and watched episodes`() = runBlocking {
         val mediaId = (library.addManual(
             ManualMediaInput(

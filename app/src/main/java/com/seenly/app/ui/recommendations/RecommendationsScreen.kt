@@ -7,21 +7,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,7 +29,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,12 +48,14 @@ import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.mediaTypeLabel
 import com.seenly.app.ui.formatRating
+import com.seenly.app.ui.formatYear
 import com.seenly.app.ui.seenlyViewModel
+import kotlinx.coroutines.flow.take
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecommendationsScreen(
     container: AppContainer,
@@ -70,27 +71,20 @@ fun RecommendationsScreen(
         stringResource(R.string.deck_added_to_library, title)
     }
 
-    LaunchedEffect(addedMessage) {
-        if (addedMessage != null) {
-            snackbarHostState.showSnackbar(addedMessage)
-            viewModel.dismissAdded()
+    LaunchedEffect(state.addedMediaId) {
+        val id = state.addedMediaId ?: return@LaunchedEffect
+        try {
+            snackbarHostState.showSnackbar(addedMessage.orEmpty())
+        } finally {
+            viewModel.dismissAdded(id)
         }
     }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0),
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.home_recommendations)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
-            )
+            PageHeader(title = stringResource(R.string.home_recommendations), onBack = onBack)
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
@@ -121,7 +115,7 @@ fun RecommendationsScreen(
 
                 else -> LazyColumn(
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(state.cards, key = { it.deckKey }) { card ->
@@ -183,14 +177,14 @@ private fun RecommendationRow(
                 Text(
                     text = buildString {
                         append(mediaTypeLabel(card.type))
-                        card.releaseDate?.let { append(" · ${it.year}") }
+                        card.releaseDate?.let { append(" · ${formatYear(it.year)}") }
                         card.score?.let { score ->
                             append(" · ")
                             append(formatRating(score).orEmpty())
                             append(" ★")
                         }
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -198,8 +192,8 @@ private fun RecommendationRow(
                 if (card.genres.isNotEmpty()) {
                     Text(
                         text = card.genres.take(3).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -215,7 +209,7 @@ private fun RecommendationRow(
             IconButton(onClick = onLike, enabled = enabled) {
                 Icon(
                     Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.deck_add_to_library),
+                    contentDescription = stringResource(R.string.deck_plan),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }

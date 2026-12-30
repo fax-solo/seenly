@@ -1,82 +1,52 @@
 package com.seenly.app.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.seenly.app.R
 
-/**
- * Material 3 typography with a slightly more cinematic weight distribution.
- * Uses the bundled Android sans-serif family so both English and Arabic
- * render with correct shaping and metrics.
- */
+@OptIn(ExperimentalTextApi::class)
+private fun readex(weight: FontWeight) = Font(
+    resId = R.font.readex_pro,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+)
+
+/** One family for Arabic and Latin, bundled so it works offline. SIL Open Font License 1.1. */
+val ReadexPro = FontFamily(
+    readex(FontWeight.Normal),
+    readex(FontWeight.Medium),
+    readex(FontWeight.SemiBold),
+    readex(FontWeight.Bold),
+)
+
+// No letter spacing anywhere: it breaks the joins between Arabic letters.
+private fun style(weight: FontWeight, size: Int, line: Int) = TextStyle(
+    fontFamily = ReadexPro,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+)
+
 val SeenlyTypography = Typography(
-    displaySmall = TextStyle(
-        fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 42.sp,
-    ),
-    headlineMedium = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 34.sp,
-    ),
-    headlineSmall = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 30.sp,
-    ),
-    titleLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-    ),
-    titleMedium = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    titleSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.3.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.2.sp,
-    ),
-    bodySmall = TextStyle(
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        letterSpacing = 0.3.sp,
-    ),
-    labelLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    labelMedium = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.4.sp,
-    ),
-    labelSmall = TextStyle(
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 15.sp,
-        letterSpacing = 0.4.sp,
-    ),
+    displayLarge = style(FontWeight.SemiBold, 56, 64),
+    displayMedium = style(FontWeight.SemiBold, 44, 52),
+    displaySmall = style(FontWeight.SemiBold, 34, 42),
+    headlineLarge = style(FontWeight.SemiBold, 32, 40),
+    headlineMedium = style(FontWeight.SemiBold, 28, 36),
+    headlineSmall = style(FontWeight.SemiBold, 22, 30),
+    titleLarge = style(FontWeight.SemiBold, 20, 28),
+    titleMedium = style(FontWeight.Medium, 16, 24),
+    titleSmall = style(FontWeight.Medium, 14, 20),
+    bodyLarge = style(FontWeight.Normal, 16, 25),
+    bodyMedium = style(FontWeight.Normal, 14, 22),
+    bodySmall = style(FontWeight.Normal, 13, 19),
+    labelLarge = style(FontWeight.Medium, 15, 21),
+    labelMedium = style(FontWeight.Medium, 13, 18),
+    labelSmall = style(FontWeight.Normal, 12, 17),
 )

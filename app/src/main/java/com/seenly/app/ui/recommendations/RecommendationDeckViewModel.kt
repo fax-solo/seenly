@@ -6,10 +6,13 @@ import com.seenly.app.AppContainer
 import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
 import com.seenly.app.domain.providers.ProviderMedia
+import com.seenly.app.domain.recommendation.TasteLink
+import com.seenly.app.domain.recommendation.tasteLink
 import com.seenly.app.domain.providers.ProviderMediaDetails
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -22,6 +25,10 @@ data class RecommendationDeckUiState(
     val error: AppError? = null,
     val addedTitle: String? = null,
     val addedMediaId: Long? = null,
+    /** The last title went in as already seen, not as planned. */
+    val addedAsSeen: Boolean = false,
+    /** What each card shares with a title in the library. */
+    val links: Map<String, TasteLink> = emptyMap(),
     /** Provider details opened from the artwork or title of a deck card. */
     val selectedCard: ProviderMedia? = null,
     val selectedDetails: ProviderMediaDetails? = null,
@@ -59,13 +66,17 @@ class RecommendationDeckViewModel(private val container: AppContainer) : ViewMod
                 container.settingsRepository.current().deckDismissedCandidates
             }.getOrDefault(emptySet())
             when (val result = container.catalogRepository.recommendationCandidates(limit = DECK_CANDIDATES)) {
-                is Outcome.Success -> _state.update { current ->
-                    current.copy(
-                        loading = false,
-                        cards = result.value
-                            .distinctBy { it.deckKey }
-                            .filterNot { it.deckKey in dismissed },
-                    )
+                is Outcome.Success -> {
+                    val cards = result.value
+                        .distinctBy { it.deckKey }
+                        .filterNot { it.deckKey in dismissed }
+                    val library = runCatching {
+                        container.libraryRepository.observeLibrary().first()
+                    }.getOrDefault(emptyList())
+                    val links = cards.mapNotNull { card ->
+                        tasteLink(card.genres, library)?.let { card.deckKey to it }
+                    }.toMap()
+                    _state.update { it.copy(loading = false, cards = cards, links = links) }
                 }
                 is Outcome.Failure -> _state.update {
                     it.copy(loading = false, error = result.error)
@@ -74,19 +85,34 @@ class RecommendationDeckViewModel(private val container: AppContainer) : ViewMod
         }
     }
 
-    fun like(card: ProviderMedia) {
+    fun like(card: ProviderMedia) = add(card, alreadySeen = false)
+
+    /** Adds a title the user watched before using Seenly. */
+    fun seenBefore(card: ProviderMedia) = add(card, alreadySeen = true)
+
+    private fun add(card: ProviderMedia, alreadySeen: Boolean) {
         if (_state.value.busy) return
         viewModelScope.launch {
             _state.update {
                 it.copy(busy = true, error = null, addedTitle = null, addedMediaId = null)
             }
-            when (val result = container.catalogRepository.importTitle(card.provider, card.externalId)) {
+            val imported = container.catalogRepository.importTitle(card.provider, card.externalId)
+            val result = if (alreadySeen && imported is Outcome.Success) {
+                when (val marked = container.watchRepository.markSeenBefore(imported.value)) {
+                    is Outcome.Success -> imported
+                    is Outcome.Failure -> marked
+                }
+            } else {
+                imported
+            }
+            when (result) {
                 is Outcome.Success -> _state.update {
                     it.copy(
                         busy = false,
                         cards = it.cards.filterNot { candidate -> candidate.deckKey == card.deckKey },
                         addedTitle = card.title,
                         addedMediaId = result.value,
+                        addedAsSeen = alreadySeen,
                         selectedCard = null,
                         selectedDetails = null,
                         selectedLoading = false,
@@ -171,8 +197,11 @@ class RecommendationDeckViewModel(private val container: AppContainer) : ViewMod
         }
     }
 
-    fun dismissAdded() {
-        _state.update { it.copy(addedTitle = null, addedMediaId = null) }
+    /** Forgets the message about [mediaId], but not a newer one. */
+    fun dismissAdded(mediaId: Long) {
+        _state.update {
+            if (it.addedMediaId == mediaId) it.copy(addedTitle = null, addedMediaId = null) else it
+        }
     }
 
     fun dismissError() {

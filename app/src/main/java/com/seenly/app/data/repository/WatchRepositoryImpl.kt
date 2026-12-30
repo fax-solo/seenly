@@ -17,8 +17,10 @@ import com.seenly.app.domain.model.Episode
 import com.seenly.app.domain.model.EventType
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProgressSummary
+import com.seenly.app.domain.model.SyncedWatch
 import com.seenly.app.domain.model.WatchEvent
 import com.seenly.app.domain.model.WatchStatus
+import com.seenly.app.domain.model.nextToWatch
 import com.seenly.app.domain.repository.WatchRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -78,10 +80,11 @@ class WatchRepositoryImpl(
                 .thenBy { it.episode.id },
         )
         val today = clock.today()
-        val nextRow = ordered.firstOrNull { row ->
-            val airDate = row.episode.airDate.toLocalDateOrNull()
-            row.watchedAt == null && (airDate == null || !airDate.isAfter(today))
-        } ?: ordered.firstOrNull { it.watchedAt == null }
+        val nextRow = nextToWatch(
+            ordered = ordered,
+            watched = { it.watchedAt != null },
+            aired = { row -> row.episode.airDate.toLocalDateOrNull()?.isAfter(today) != true },
+        )
         val watchedCount = ordered.count { it.watchedAt != null }
         val lastActivity = events.maxOfOrNull { it.completedAt ?: it.startedAt }
         return ProgressSummary(
@@ -162,6 +165,36 @@ class WatchRepositoryImpl(
             outcome
         }
 
+    override suspend fun markEpisodesWatched(
+        mediaId: Long,
+        episodeIds: List<Long>,
+    ): Outcome<List<Long>> = withContext(dispatchers.io) {
+        var completed: CompletionNotice? = null
+        val added = db.withTransaction {
+            val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
+            val new = episodeDao.orderedEpisodeKeys(mediaId).map { it.episodeId }
+                .filter { it in episodeIds && it !in watched }
+            val watchedOn = clock.today()
+            new.forEach { id -> insertFirstWatch(mediaId = mediaId, episodeId = id, date = watchedOn) }
+            completed = refreshSeriesProgress(mediaId, clock.nowMillis())
+            new
+        }
+        completed?.let(_completions::tryEmit)
+        Outcome.Success(added)
+    }
+
+    override suspend fun markEpisodesUnwatched(
+        mediaId: Long,
+        episodeIds: List<Long>,
+    ): Outcome<Unit> = withContext(dispatchers.io) {
+        db.withTransaction {
+            val own = episodeDao.orderedEpisodeKeys(mediaId).map { it.episodeId }.toSet()
+            episodeIds.filter { it in own }.forEach { eventDao.deleteForEpisode(it) }
+            refreshSeriesProgress(mediaId, clock.nowMillis())
+        }
+        Outcome.Success(Unit)
+    }
+
     override suspend fun markPreviousEpisodesWatched(episodeId: Long): Outcome<Unit> =
         withContext(dispatchers.io) {
             var completed: CompletionNotice? = null
@@ -223,6 +256,30 @@ class WatchRepositoryImpl(
             completed?.let(_completions::tryEmit)
             outcome
         }
+
+    override suspend fun markSeenBefore(mediaId: Long): Outcome<Unit> = withContext(dispatchers.io) {
+        val media = mediaDao.getById(mediaId)
+            ?: return@withContext Outcome.Failure(AppError.Invalid("title_not_found"))
+        val today = clock.today()
+        val released = media.releaseDate.toLocalDateOrNull()?.coerceAtMost(today)
+        if (MediaType.fromStorage(media.type)?.hasEpisodes != true) {
+            return@withContext markMovieWatched(mediaId, released)
+        }
+        val episodes = episodeDao.orderedForMedia(mediaId)
+        if (episodes.isEmpty()) return@withContext setStatus(mediaId, WatchStatus.COMPLETED)
+        db.withTransaction {
+            val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
+            // Episodes that have not aired cannot have been seen.
+            episodes.filterNot { it.id in watched }.forEach { episode ->
+                val aired = episode.airDate.toLocalDateOrNull()
+                if (aired == null || !aired.isAfter(today)) {
+                    insertFirstWatch(mediaId, episode.id, aired ?: released ?: today)
+                }
+            }
+            refreshSeriesProgress(mediaId, clock.nowMillis())
+        }
+        Outcome.Success(Unit)
+    }
 
     override suspend fun recordRewatch(mediaId: Long, episodeId: Long?): Outcome<Unit> =
         withContext(dispatchers.io) {
@@ -355,6 +412,79 @@ class WatchRepositoryImpl(
             completed?.let(_completions::tryEmit)
             outcome
         }
+
+    override suspend fun recordSynced(watches: List<SyncedWatch>): Outcome<Int> =
+        withContext(dispatchers.io) {
+            val notices = mutableListOf<CompletionNotice>()
+            val added = db.withTransaction {
+                var count = 0
+                for ((mediaId, group) in watches.groupBy { it.mediaId }) {
+                    val media = mediaDao.getById(mediaId) ?: continue
+                    val type = MediaType.fromStorage(media.type) ?: continue
+                    val events = eventDao.completedForMedia(mediaId).toMutableList()
+                    var changed = false
+                    for (watch in group.sortedBy { it.at }) {
+                        if (type.hasEpisodes != (watch.episodeId != null)) continue
+                        val known = events.filter { it.episodeId == watch.episodeId }
+                        if (known.any { it.startedAt == watch.at }) continue
+                        val first = known.firstOrNull { it.eventType == EventType.FIRST_WATCH.name }
+                        val eventType = when {
+                            first == null -> EventType.FIRST_WATCH
+                            watch.rewatch -> EventType.REWATCH
+                            // The PC's first time, but seen here long before: a rewatch.
+                            watch.played && watch.at - first.startedAt > DAY_MILLIS -> EventType.REWATCH
+                            else -> continue // Already ticked here by hand.
+                        }
+                        val event = WatchEventEntity(
+                            mediaId = mediaId,
+                            episodeId = watch.episodeId,
+                            eventType = eventType.name,
+                            startedAt = watch.at,
+                            completedAt = watch.at,
+                            localDate = watch.localDate,
+                        )
+                        eventDao.insert(event)
+                        events += event
+                        changed = true
+                        count++
+                    }
+                    if (!changed) continue
+                    val now = clock.nowMillis()
+                    val notice = if (type.hasEpisodes) {
+                        refreshSeriesProgress(mediaId, now)
+                    } else {
+                        completeSyncedMovie(mediaId, media.title, events, now)
+                    }
+                    notice?.let(notices::add)
+                }
+                count
+            }
+            notices.forEach(_completions::tryEmit)
+            Outcome.Success(added)
+        }
+
+    private suspend fun completeSyncedMovie(
+        mediaId: Long,
+        title: String,
+        events: List<WatchEventEntity>,
+        now: Long,
+    ): CompletionNotice? {
+        val progress = progressDao.get(mediaId)
+        if (WatchStatus.fromStorage(progress?.status) == WatchStatus.COMPLETED) return null
+        val dates = events.map { it.localDate }
+        progressDao.upsert(
+            ProgressEntity(
+                mediaId = mediaId,
+                status = WatchStatus.COMPLETED.name,
+                startDate = progress?.startDate ?: dates.min(),
+                completionDate = dates.max(),
+                pausedAt = null,
+                notes = progress?.notes,
+                updatedAt = now,
+            ),
+        )
+        return CompletionNotice(mediaId = mediaId, title = title, completedAt = now)
+    }
 
     override suspend fun resetProgress(mediaId: Long): Outcome<Unit> =
         withContext(dispatchers.io) {
@@ -592,6 +722,7 @@ class WatchRepositoryImpl(
 
     private companion object {
         const val MAX_REWATCH_COUNT = 100
+        const val DAY_MILLIS = 24L * 60 * 60 * 1000
     }
 
     private suspend fun refreshMovieProgressDates(mediaId: Long, now: Long) {

@@ -1,7 +1,6 @@
 package com.seenly.app.ui.reviews
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,10 +22,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -36,10 +35,13 @@ import com.seenly.app.AppContainer
 import com.seenly.app.R
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.ui.components.EmptyState
+import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.RatingStars
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.seenlyViewModel
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -60,6 +62,7 @@ class ReviewsViewModel(container: AppContainer) : ViewModel() {
 @Composable
 fun ReviewsScreen(
     container: AppContainer,
+    onBack: () -> Unit,
     onOpenMedia: (Long) -> Unit,
     viewModel: ReviewsViewModel = seenlyViewModel { ReviewsViewModel(container) },
 ) {
@@ -71,17 +74,11 @@ fun ReviewsScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                    text = stringResource(R.string.reviews_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(
-                    text = stringResource(R.string.reviews_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PageHeader(
+                title = stringResource(R.string.reviews_title),
+                subtitle = stringResource(R.string.reviews_subtitle),
+                onBack = onBack,
+            )
         }
         if (reviews.isEmpty()) {
             item {
@@ -115,7 +112,7 @@ private fun ReviewCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .padding(horizontal = 20.dp, vertical = 5.dp)
             .clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.large,
@@ -147,7 +144,7 @@ private fun ReviewCard(
                                 .toLocalDate()
                                 .formatMedium(),
                         ),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -164,7 +161,7 @@ private fun ReviewCard(
                 } else {
                     Text(
                         text = media.review.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
                     )

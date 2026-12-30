@@ -102,7 +102,15 @@ data class ProviderMediaDetails(
      * only contained that single season and a refresh expands the franchise.
      */
     val selectedSeasonNumber: Int? = null,
-)
+) {
+    /**
+     * The season the user opened, when the provider groups several seasons into one
+     * title. Null when the title is not grouped.
+     */
+    val openedSeason: ProviderSeasonBundle?
+        get() = seasons.takeIf { all -> all.count { (it.season.number ?: 0) > 0 } > 1 }
+            ?.firstOrNull { it.season.number != null && it.season.number == selectedSeasonNumber }
+}
 
 data class Paged<T>(
     val items: List<T>,

@@ -1,0 +1,27 @@
+// Used only by livephone/start.mjs. It adds the live phone to the unit-test classes and
+// collects what it needs to run in build/livephone. The project's own build files, and so
+// the APK, never see it.
+allprojects { project ->
+    if (project.path != ':app') return
+    project.plugins.withId('com.android.application') {
+        project.android.sourceSets.getByName('test').java.srcDir(project.rootProject.file('livephone/src'))
+        def built = project.layout.buildDirectory.get().asFile.absolutePath + File.separator
+        def folder = project.rootProject.file('build/livephone')
+        def all = project.files({ project.tasks.named('testDebugUnitTest').get().classpath })
+        def own = all.filter { it.absolutePath.startsWith(built) }
+        def libraries = all.filter { !it.absolutePath.startsWith(built) }
+        def zips = project.objects.newInstance(LiveZips)
+        // The app's classes are copied, because a running app keeps its files locked.
+        project.tasks.register('livePhone', Sync) { task ->
+            task.from(own.elements.map { found -> found.collect { it.asFile }.collect { it.name.endsWith('.jar') ? zips.archives.zipTree(it) : it } })
+            task.into(new File(folder, 'app'))
+            task.duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            task.inputs.files(libraries)
+            task.doLast { new File(folder, 'libraries.txt').setText(libraries.files.collect { it.absolutePath }.join('\n'), 'UTF-8') }
+        }
+    }
+}
+
+interface LiveZips {
+    @javax.inject.Inject ArchiveOperations getArchives()
+}

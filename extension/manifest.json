@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Seenly Tracker",
+  "version": "0.2.0",
+  "description": "Notices what you watch in the browser and tells the Seenly app running on this computer.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Seenly", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["content.js"], "all_frames": true, "match_about_blank": true, "run_at": "document_idle" }
+  ],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'" },
+  "incognito": "not_allowed",
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": { "id": "tracker@seenly.app", "strict_min_version": "128.0", "data_collection_permissions": { "required": ["browsingActivity", "websiteContent"] } }
+  }
+}

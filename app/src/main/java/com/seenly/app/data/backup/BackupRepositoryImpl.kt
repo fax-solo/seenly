@@ -240,6 +240,131 @@ class BackupRepositoryImpl(
 
     private suspend fun merge(file: BackupFile): BackupSummary {
         val now = clock.nowMillis()
+        val titles = addTitles(file, now)
+        val mediaMap = titles.media
+        val episodeMap = titles.episodes
+
+        file.progress.forEach { progress ->
+            val mediaId = mediaMap[progress.mediaId] ?: return@forEach
+            if (progressDao.get(mediaId) == null) {
+                progressDao.upsert(progress.toEntity(mediaId))
+            }
+        }
+
+        var eventsAdded = 0
+        val eventKeys = mutableMapOf<Long, MutableSet<String>>()
+        for (event in file.events) {
+            val mediaId = mediaMap[event.mediaId] ?: continue
+            val episodeId = if (event.episodeId == null) {
+                null
+            } else {
+                episodeMap[event.episodeId] ?: continue
+            }
+            val keys = eventKeys.getOrPut(mediaId) {
+                eventDao.allForMedia(mediaId)
+                    .map { existing ->
+                        eventKey(
+                            eventType = existing.eventType,
+                            episodeId = existing.episodeId,
+                            startedAt = existing.startedAt,
+                            completedAt = existing.completedAt,
+                        )
+                    }
+                    .toMutableSet()
+            }
+            val key = eventKey(event.eventType, episodeId, event.startedAt, event.completedAt)
+            if (!keys.add(key)) continue
+            eventDao.insert(event.toEntity(mediaId, episodeId))
+            eventsAdded++
+        }
+
+        val listMap = mutableMapOf<Long, Long>()
+        for (list in file.lists) {
+            val smart = list.smartFilter?.let { value ->
+                SmartList.entries.firstOrNull { it.name == value }
+            }
+            val existing = when {
+                smart != null -> listDao.findSmartList(smart.name) ?: listDao.findByName(list.name)
+                else -> listDao.findByName(list.name)
+            }
+            val id = existing?.id ?: run {
+                val inserted = listDao.insert(
+                    MediaListEntity(
+                        name = list.name.trim(),
+                        description = list.description,
+                        createdAt = list.createdAt.takeIf { it > 0 } ?: now,
+                        sortOrder = list.sortOrder,
+                        isBuiltin = smart != null,
+                        smartFilter = smart?.name,
+                        coverUrl = list.coverUrl,
+                    ),
+                )
+                inserted.takeIf { it > 0 } ?: listDao.findByName(list.name)?.id ?: 0L
+            }
+            if (id > 0) listMap[list.id] = id
+        }
+
+        var itemsAdded = 0
+        val listsTouched = mutableSetOf<Long>()
+        for (item in file.listItems) {
+            val listId = listMap[item.listId] ?: continue
+            val mediaId = mediaMap[item.mediaId] ?: continue
+            val list = listDao.getById(listId) ?: continue
+            if (SmartList.entries.firstOrNull { it.name == list.smartFilter } == SmartList.PLAN_TO_WATCH) {
+                continue
+            }
+            if (listDao.contains(listId, mediaId) > 0) continue
+            listDao.addItem(
+                ListItemEntity(
+                    listId = listId,
+                    mediaId = mediaId,
+                    position = listDao.maxPosition(listId) + 1,
+                    addedAt = item.addedAt.takeIf { it > 0 } ?: now,
+                ),
+            )
+            itemsAdded++
+            listsTouched += listId
+        }
+
+        var goalsAdded = 0
+        val existingGoals = goalDao.getAll()
+        for (goal in file.goals) {
+            if (existingGoals.any { it.type == goal.type && it.metric == goal.metric }) continue
+            goalDao.insert(goal.toEntity())
+            goalsAdded++
+        }
+
+        return BackupSummary(
+            mediaCount = titles.mediaAdded,
+            episodeCount = titles.episodesAdded,
+            eventCount = eventsAdded,
+            listCount = listsTouched.size,
+            goalCount = goalsAdded,
+            schemaVersion = file.schemaVersion,
+            exportedAt = file.exportedAt,
+        )
+    }
+
+    /** Backup ids mapped to the ids the same rows have in this library. */
+    internal class MergedTitles(
+        val media: Map<Long, Long>,
+        val episodes: Map<Long, Long>,
+        val mediaAdded: Int,
+        val episodesAdded: Int,
+    )
+
+    /** Adds missing titles, seasons and episodes only; [file] must already be validated. */
+    internal suspend fun mergeTitles(file: BackupFile): Outcome<MergedTitles> = withContext(dispatchers.io) {
+        try {
+            Outcome.Success(db.withTransaction { addTitles(file, clock.nowMillis()) })
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            Outcome.Failure(AppError.Data("import_failed"))
+        }
+    }
+
+    private suspend fun addTitles(file: BackupFile, now: Long): MergedTitles {
         val localProviderPairs = mutableMapOf<Pair<String, String>, Long>()
         mediaDao.getAllProviderIds().forEach { link ->
             localProviderPairs[link.provider to link.externalId] = link.mediaId
@@ -343,106 +468,7 @@ class BackupRepositoryImpl(
             }
             if (id > 0) episodeMap[episode.id] = id
         }
-
-        file.progress.forEach { progress ->
-            val mediaId = mediaMap[progress.mediaId] ?: return@forEach
-            if (progressDao.get(mediaId) == null) {
-                progressDao.upsert(progress.toEntity(mediaId))
-            }
-        }
-
-        var eventsAdded = 0
-        val eventKeys = mutableMapOf<Long, MutableSet<String>>()
-        for (event in file.events) {
-            val mediaId = mediaMap[event.mediaId] ?: continue
-            val episodeId = if (event.episodeId == null) {
-                null
-            } else {
-                episodeMap[event.episodeId] ?: continue
-            }
-            val keys = eventKeys.getOrPut(mediaId) {
-                eventDao.allForMedia(mediaId)
-                    .map { existing ->
-                        eventKey(
-                            eventType = existing.eventType,
-                            episodeId = existing.episodeId,
-                            startedAt = existing.startedAt,
-                            completedAt = existing.completedAt,
-                        )
-                    }
-                    .toMutableSet()
-            }
-            val key = eventKey(event.eventType, episodeId, event.startedAt, event.completedAt)
-            if (!keys.add(key)) continue
-            eventDao.insert(event.toEntity(mediaId, episodeId))
-            eventsAdded++
-        }
-
-        val listMap = mutableMapOf<Long, Long>()
-        for (list in file.lists) {
-            val smart = list.smartFilter?.let { value ->
-                SmartList.entries.firstOrNull { it.name == value }
-            }
-            val existing = when {
-                smart != null -> listDao.findSmartList(smart.name) ?: listDao.findByName(list.name)
-                else -> listDao.findByName(list.name)
-            }
-            val id = existing?.id ?: run {
-                val inserted = listDao.insert(
-                    MediaListEntity(
-                        name = list.name.trim(),
-                        description = list.description,
-                        createdAt = list.createdAt.takeIf { it > 0 } ?: now,
-                        sortOrder = list.sortOrder,
-                        isBuiltin = smart != null,
-                        smartFilter = smart?.name,
-                        coverUrl = list.coverUrl,
-                    ),
-                )
-                inserted.takeIf { it > 0 } ?: listDao.findByName(list.name)?.id ?: 0L
-            }
-            if (id > 0) listMap[list.id] = id
-        }
-
-        var itemsAdded = 0
-        val listsTouched = mutableSetOf<Long>()
-        for (item in file.listItems) {
-            val listId = listMap[item.listId] ?: continue
-            val mediaId = mediaMap[item.mediaId] ?: continue
-            val list = listDao.getById(listId) ?: continue
-            if (SmartList.entries.firstOrNull { it.name == list.smartFilter } == SmartList.PLAN_TO_WATCH) {
-                continue
-            }
-            if (listDao.contains(listId, mediaId) > 0) continue
-            listDao.addItem(
-                ListItemEntity(
-                    listId = listId,
-                    mediaId = mediaId,
-                    position = listDao.maxPosition(listId) + 1,
-                    addedAt = item.addedAt.takeIf { it > 0 } ?: now,
-                ),
-            )
-            itemsAdded++
-            listsTouched += listId
-        }
-
-        var goalsAdded = 0
-        val existingGoals = goalDao.getAll()
-        for (goal in file.goals) {
-            if (existingGoals.any { it.type == goal.type && it.metric == goal.metric }) continue
-            goalDao.insert(goal.toEntity())
-            goalsAdded++
-        }
-
-        return BackupSummary(
-            mediaCount = mediaAdded,
-            episodeCount = episodesAdded,
-            eventCount = eventsAdded,
-            listCount = listsTouched.size,
-            goalCount = goalsAdded,
-            schemaVersion = file.schemaVersion,
-            exportedAt = file.exportedAt,
-        )
+        return MergedTitles(mediaMap, episodeMap, mediaAdded, episodesAdded)
     }
 
     private fun eventKey(

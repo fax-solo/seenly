@@ -17,6 +17,7 @@ import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.providers.MetadataProvider
 import com.seenly.app.domain.providers.Paged
 import com.seenly.app.domain.providers.ProviderInfo
+import com.seenly.app.domain.providers.ProviderLink
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
 import com.seenly.app.domain.repository.CatalogRepository
@@ -27,6 +28,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -268,6 +270,13 @@ class CatalogRepositoryImpl(
     override fun observeLibraryMatch(provider: ProviderId, externalId: String): Flow<Long?> =
         mediaDao.observeLocalMediaId(provider.name, externalId).flowOn(dispatchers.io)
 
+    override fun observeLibraryLinks(): Flow<Map<ProviderLink, Long>> =
+        mediaDao.observeProviderIds().map { links ->
+            links.mapNotNull { link ->
+                ProviderId.fromStorage(link.provider)?.let { ProviderLink(it, link.externalId) to link.mediaId }
+            }.toMap()
+        }.flowOn(dispatchers.io)
+
     override suspend fun providerRecommendations(mediaId: Long): Outcome<List<ProviderMedia>> =
         withContext(dispatchers.io) {
             val links = mediaDao.providerIdsFor(mediaId)
@@ -306,7 +315,10 @@ class CatalogRepositoryImpl(
 
     override suspend fun findPotentialLocalMatch(media: ProviderMedia): Long? =
         withContext(dispatchers.io) {
-            val existing = mediaDao.findByTitleAndType(media.title, media.type.name) ?: return@withContext null
+            // One catalogue calls a title an anime film, another just a film.
+            val alike = MediaType.entries.filter { it.isSeries == media.type.isSeries }.map { it.name }
+            val existing = mediaDao.findByTitleAndTypes(media.title, alike, first = media.type.name)
+                ?: return@withContext null
             if (existing.locallyEdited) return@withContext null
             val localYear = existing.releaseDate.toLocalDateOrNull()?.year
             val remoteYear = media.releaseDate?.year
