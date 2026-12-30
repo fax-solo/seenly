@@ -1,0 +1,112 @@
+package com.seenly.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import com.seenly.app.ui.theme.ArtworkShade
+import com.seenly.app.ui.theme.Coral
+import com.seenly.app.ui.theme.OnArtwork
+
+/** Counts the screens that currently show artwork behind the status bar. */
+class ArtworkAtTop {
+    var screens by mutableIntStateOf(0)
+}
+
+val LocalArtworkAtTop = staticCompositionLocalOf { ArtworkAtTop() }
+
+/** While [visible], the status bar icons are light, whatever the theme. */
+@Composable
+fun ArtworkBehindStatusBar(visible: Boolean) {
+    val artwork = LocalArtworkAtTop.current
+    DisposableEffect(artwork, visible) {
+        if (visible) artwork.screens++
+        onDispose { if (visible) artwork.screens-- }
+    }
+}
+
+/** A title's picture filling the box behind text, shaded so light text stays readable on it. */
+@Composable
+fun BoxScope.ArtworkBackdrop(url: String?) {
+    PosterImage(
+        url = url,
+        contentDescription = null,
+        // Posters keep their subject in the upper part.
+        alignment = BiasAlignment(0f, -0.5f),
+        modifier = Modifier.matchParentSize(),
+    )
+    Box(
+        Modifier
+            .matchParentSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to ArtworkShade.copy(alpha = 0.55f),
+                    0.26f to ArtworkShade.copy(alpha = 0.05f),
+                    0.42f to ArtworkShade.copy(alpha = 0.15f),
+                    0.72f to ArtworkShade.copy(alpha = 0.82f),
+                    0.92f to ArtworkShade,
+                ),
+            ),
+    )
+}
+
+/** A round button that stays readable on any picture. */
+@Composable
+fun ArtworkIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = OnArtwork,
+    container: Color = ArtworkShade.copy(alpha = 0.7f),
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(48.dp),
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = container,
+            contentColor = tint,
+        ),
+        shape = CircleShape,
+    ) {
+        Icon(icon, contentDescription = description)
+    }
+}
+
+/** Thin rounded progress line, coral on a quiet track. */
+@Composable
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .background(Coral, CircleShape),
+        )
+    }
+}

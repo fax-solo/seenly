@@ -17,14 +17,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,15 +52,18 @@ import com.seenly.app.AppContainer
 import com.seenly.app.R
 import com.seenly.app.domain.model.MediaList
 import com.seenly.app.domain.model.SmartList
-import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.EmptyState
+import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.PageHeader
+import com.seenly.app.ui.components.RoundButton
 import com.seenly.app.ui.components.mediaListName
 import com.seenly.app.ui.seenlyViewModel
 
 @Composable
 fun ListsScreen(
     container: AppContainer,
+    onBack: () -> Unit,
     onOpenList: (Long) -> Unit,
     viewModel: ListsViewModel = seenlyViewModel { ListsViewModel(container) },
 ) {
@@ -69,20 +74,8 @@ fun ListsScreen(
     var deleting by remember { mutableStateOf<MediaList?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.lists_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { showCreate = true }) {
-                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.create_list))
-            }
+        PageHeader(title = stringResource(R.string.lists_title), onBack = onBack) {
+            RoundButton(Icons.Rounded.Add, stringResource(R.string.create_list), { showCreate = true })
         }
 
         val errorText = appErrorText(state.error ?: actionError)
@@ -109,7 +102,7 @@ fun ListsScreen(
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.lists, key = { it.id }) { list ->
@@ -203,8 +196,7 @@ private fun ListCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.size(44.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -228,7 +220,7 @@ private fun ListCard(
                 )
                 Text(
                     text = stringResource(R.string.list_items_count, list.itemCount),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 list.description?.let { description ->

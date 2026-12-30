@@ -11,27 +11,26 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.automirrored.rounded.StarHalf
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,8 +38,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,20 +47,25 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.seenly.app.R
 import com.seenly.app.domain.model.EventType
 import com.seenly.app.domain.model.LibraryEntry
+import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
-import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.model.WatchStatus
+import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.ui.formatRating
+import com.seenly.app.ui.formatYear
+import com.seenly.app.ui.theme.ArtworkShade
+import com.seenly.app.ui.theme.LocalDarkTheme
+import com.seenly.app.ui.theme.OnArtwork
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.Instant
 
 @Composable
 fun watchStatusLabel(status: WatchStatus): String = stringResource(
@@ -130,6 +132,7 @@ fun PosterImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    alignment: Alignment = Alignment.Center,
 ) {
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
@@ -140,15 +143,12 @@ fun PosterImage(
                 model = url,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
+                alignment = alignment,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Icon(
-                imageVector = Icons.Rounded.Movie,
-                contentDescription = null,
-                modifier = Modifier.size(34.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            )
+            val quiet = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            SeenlyMark(modifier = Modifier.size(40.dp), top = quiet, bottom = quiet)
         }
     }
 }
@@ -158,6 +158,7 @@ fun MediaCard(
     entry: LibraryEntry,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -175,32 +176,26 @@ fun MediaCard(
                 contentDescription = entry.media.title,
                 modifier = Modifier.fillMaxSize(),
             )
-            val progress = entry.progressFraction
-            if (progress != null && progress > 0f) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(4.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Black.copy(alpha = 0.45f),
-                )
-            }
         }
-        Spacer(Modifier.height(6.dp))
+        entry.progressFraction?.takeIf { it > 0f && it < 1f }?.let { progress ->
+            ProgressLine(progress, Modifier.padding(top = 8.dp))
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
             text = entry.media.title,
             style = MaterialTheme.typography.titleSmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = watchStatusLabel(entry.status),
-            style = MaterialTheme.typography.labelSmall,
-            color = watchStatusColor(entry.status),
-            maxLines = 1,
-        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -210,6 +205,7 @@ fun ProviderPosterCard(
     onClick: () -> Unit,
     onAdd: () -> Unit,
     added: Boolean,
+    adding: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -227,21 +223,24 @@ fun ProviderPosterCard(
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
             )
-            FilledIconButton(
-                onClick = onAdd,
-                enabled = !added,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(32.dp),
-            ) {
-                Icon(
-                    imageVector = if (added) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = stringResource(
-                        if (added) R.string.added_to_library else R.string.add_to_library,
-                    ),
-                    modifier = Modifier.size(18.dp),
-                )
+            val label = stringResource(if (added) R.string.added_to_library else R.string.add_to_library)
+            IconButton(onClick = onAdd, modifier = Modifier.align(Alignment.TopEnd).size(48.dp)) {
+                // Easy to hit, without hiding the picture.
+                Box(
+                    modifier = Modifier.size(32.dp).background(ArtworkShade.copy(alpha = 0.75f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (adding) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = OnArtwork, strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = if (added) Icons.Rounded.Check else Icons.Rounded.Add,
+                            contentDescription = label,
+                            tint = OnArtwork,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -253,7 +252,7 @@ fun ProviderPosterCard(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = item.releaseDate?.year?.toString() ?: mediaTypeLabel(item.type),
+                text = item.releaseDate?.let { formatYear(it.year) } ?: mediaTypeLabel(item.type),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -281,11 +280,12 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    margin: Dp = 20.dp,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = margin, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -311,31 +311,32 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 20.dp, vertical = 36.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(text = title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onAction) { Text(actionLabel) }
+            Spacer(Modifier.height(18.dp))
+            Button(onClick = onAction, modifier = Modifier.heightIn(min = 52.dp)) { Text(actionLabel) }
         }
     }
 }
@@ -349,7 +350,7 @@ fun ErrorBanner(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
@@ -515,4 +516,37 @@ fun RatingBadge(rating: Double?, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/** Fixed colour per kind of title, in charts and their legends. Checked for colour blindness. */
+@Composable
+fun categoryColor(category: MediaCategory): Color {
+    val dark = LocalDarkTheme.current
+    return when (category) {
+        MediaCategory.ANIME -> if (dark) Color(0xFFF0603F) else Color(0xFFE0502A)
+        MediaCategory.SERIES -> if (dark) Color(0xFF8F7BEA) else Color(0xFF5B3FD1)
+        MediaCategory.MOVIES -> if (dark) Color(0xFF129A84) else Color(0xFF12957D)
+        MediaCategory.CARTOONS -> if (dark) Color(0xFFB98412) else Color(0xFFC08400)
+    }
+}
+
+/** The order categories appear in, wherever they are listed. */
+val categoryOrder = listOf(MediaCategory.ANIME, MediaCategory.SERIES, MediaCategory.MOVIES, MediaCategory.CARTOONS)
+
+@Composable
+fun categoryLabel(category: MediaCategory): String = stringResource(
+    when (category) {
+        MediaCategory.ANIME -> R.string.category_anime
+        MediaCategory.MOVIES -> R.string.category_movies
+        MediaCategory.SERIES -> R.string.category_series
+        MediaCategory.CARTOONS -> R.string.category_cartoons
+    },
+)
+
+/** "Season 2, episode 5", or null when the episode is not known. */
+@Composable
+fun placeLabel(season: Int?, episode: Int?): String? = when {
+    episode == null -> null
+    season != null && season > 0 -> stringResource(R.string.season_and_episode, season, episode)
+    else -> stringResource(R.string.episode_number, episode)
 }

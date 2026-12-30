@@ -132,20 +132,12 @@ interface EpisodeDao {
     /** First unwatched episode in season/episode order; the "continue watching" target. */
     @Query(
         """
-        SELECT e.* FROM episode e
-        JOIN season s ON s.id = e.seasonId
-        LEFT JOIN (
-          SELECT episodeId, MAX(completedAt) AS c
-          FROM watch_event
-          WHERE completedAt IS NOT NULL AND eventType = 'FIRST_WATCH'
-          GROUP BY episodeId
-        ) w ON w.episodeId = e.id
-        WHERE e.mediaId = :mediaId AND (w.c IS NULL OR w.c = 0)
+        SELECT e.* FROM episode e JOIN season s ON s.id = e.seasonId
+        WHERE e.mediaId = :mediaId
         ORDER BY (s.number IS NULL), s.number, s.sortOrder, (e.number IS NULL), e.number, e.id
-        LIMIT 1
         """,
     )
-    suspend fun firstUnwatched(mediaId: Long): EpisodeEntity?
+    suspend fun orderedForMedia(mediaId: Long): List<EpisodeEntity>
 
     /** Removes episodes missing from fresh metadata unless they carry watch history. */
     @Query(

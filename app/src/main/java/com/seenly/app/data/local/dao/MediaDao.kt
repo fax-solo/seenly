@@ -41,6 +41,9 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE title = :title COLLATE NOCASE AND type = :type LIMIT 1")
     suspend fun findByTitleAndType(title: String, type: String): MediaEntity?
 
+    @Query("SELECT * FROM media WHERE title = :title COLLATE NOCASE AND type IN (:types) ORDER BY type = :first DESC LIMIT 1")
+    suspend fun findByTitleAndTypes(title: String, types: List<String>, first: String): MediaEntity?
+
     @Query("UPDATE media SET lastModifiedAt = :now WHERE id = :id")
     suspend fun touch(id: Long, now: Long)
 
@@ -136,6 +139,9 @@ interface MediaDao {
 
     @Query("SELECT mediaId FROM provider_id WHERE provider = :provider AND externalId = :externalId LIMIT 1")
     fun observeLocalMediaId(provider: String, externalId: String): Flow<Long?>
+
+    @Query("SELECT * FROM provider_id")
+    fun observeProviderIds(): Flow<List<ProviderIdEntity>>
 
     @Query("DELETE FROM provider_id WHERE mediaId = :mediaId AND provider = :provider")
     suspend fun deleteProviderId(mediaId: Long, provider: String)

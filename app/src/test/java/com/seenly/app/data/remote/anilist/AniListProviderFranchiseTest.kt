@@ -83,6 +83,18 @@ class AniListProviderFranchiseTest {
         assertEquals(listOf("1"), details.additionalLinks.map { it.externalId })
         assertEquals(2, details.selectedSeasonNumber)
         assertEquals(2, details.seasons.first().episodes.size)
+        assertEquals(2, details.openedSeason?.season?.number)
+    }
+
+    @Test
+    fun `a title with one season has no opened season`() = runBlocking {
+        val provider = AniListProvider(
+            api = FakeAniListApi(mapOf(1 to media(id = 1, title = "Single", year = 2020))),
+            dispatchers = TestSupport.dispatchers,
+            zoneProvider = { ZoneOffset.UTC },
+        )
+
+        assertEquals(null, provider.details("1").openedSeason)
     }
 
     @Test

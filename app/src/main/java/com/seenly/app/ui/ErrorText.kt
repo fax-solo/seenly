@@ -66,6 +66,10 @@ fun codeErrorText(code: String?): String = when (code) {
     "export_failed" -> stringResource(R.string.error_backup_export)
     "cannot_open" -> stringResource(R.string.error_cannot_open)
     "not_found" -> stringResource(R.string.error_not_found)
+    "sync_code_incomplete" -> stringResource(R.string.error_sync_code)
+    "sync_wrong_code" -> stringResource(R.string.error_sync_wrong_code)
+    "sync_pc_not_found" -> stringResource(R.string.error_sync_not_found)
+    "sync_version" -> stringResource(R.string.error_sync_version)
     else -> stringResource(R.string.error_generic)
 }
 

@@ -7,47 +7,31 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,17 +40,23 @@ import com.seenly.app.R
 import com.seenly.app.domain.model.AppLanguage
 import com.seenly.app.domain.model.HomeSectionKey
 import com.seenly.app.domain.model.LibrarySort
-import com.seenly.app.domain.model.NotificationSettings
 import com.seenly.app.domain.model.ThemeMode
 import com.seenly.app.notifications.NotificationScheduler
+import com.seenly.app.ui.appLocale
+import com.seenly.app.ui.components.ChoicePill
+import com.seenly.app.ui.components.ChoiceRow
+import com.seenly.app.ui.components.PageHeader
+import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.SectionHeader
-import com.seenly.app.ui.components.SurfaceCard
+import com.seenly.app.ui.components.SwitchRow
 import com.seenly.app.ui.seenlyViewModel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     container: AppContainer,
+    onBack: () -> Unit,
     onOpenBackup: () -> Unit,
     viewModel: SettingsViewModel = seenlyViewModel { SettingsViewModel(container) },
 ) {
@@ -99,17 +89,11 @@ fun SettingsScreen(
         contentPadding = PaddingValues(bottom = 32.dp),
     ) {
         item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(
-                    text = stringResource(R.string.settings_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            PageHeader(
+                title = stringResource(R.string.settings_title),
+                subtitle = stringResource(R.string.settings_subtitle),
+                onBack = onBack,
+            )
         }
 
         item {
@@ -118,16 +102,17 @@ fun SettingsScreen(
                     text = stringResource(R.string.settings_theme),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                ThemeMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
+                FlowRow(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        ChoicePill(
+                            label = themeLabel(mode),
                             selected = settings.themeMode == mode,
                             onClick = { viewModel.setTheme(mode) },
                         )
-                        Text(themeLabel(mode), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -135,16 +120,17 @@ fun SettingsScreen(
                     text = stringResource(R.string.settings_language),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                AppLanguage.entries.forEach { language ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
+                FlowRow(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppLanguage.entries.forEach { language ->
+                        ChoicePill(
+                            label = languageLabel(language),
                             selected = settings.language == language,
                             onClick = { viewModel.setLanguage(language) },
                         )
-                        Text(languageLabel(language), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -164,7 +150,7 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { showSortDialog = true }) {
+                    QuietButton(onClick = { showSortDialog = true }) {
                         Text(stringResource(R.string.change))
                     }
                 }
@@ -178,40 +164,40 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                NotificationToggle(
-                    title = stringResource(R.string.settings_notify_upcoming),
+                SwitchRow(
+                    label = stringResource(R.string.settings_notify_upcoming),
                     checked = settings.notifications.upcomingEpisodes,
-                    onCheckedChange = { checked ->
+                    onChange = { checked ->
                         viewModel.setNotifications(
                             settings.notifications.copy(upcomingEpisodes = checked),
                         )
                         if (checked) requestNotificationPermissionIfNeeded()
                     },
                 )
-                NotificationToggle(
-                    title = stringResource(R.string.settings_notify_progress),
+                SwitchRow(
+                    label = stringResource(R.string.settings_notify_progress),
                     checked = settings.notifications.progressReminders,
-                    onCheckedChange = { checked ->
+                    onChange = { checked ->
                         viewModel.setNotifications(
                             settings.notifications.copy(progressReminders = checked),
                         )
                         if (checked) requestNotificationPermissionIfNeeded()
                     },
                 )
-                NotificationToggle(
-                    title = stringResource(R.string.settings_notify_weekly),
+                SwitchRow(
+                    label = stringResource(R.string.settings_notify_weekly),
                     checked = settings.notifications.weeklySummary,
-                    onCheckedChange = { checked ->
+                    onChange = { checked ->
                         viewModel.setNotifications(
                             settings.notifications.copy(weeklySummary = checked),
                         )
                         if (checked) requestNotificationPermissionIfNeeded()
                     },
                 )
-                NotificationToggle(
-                    title = stringResource(R.string.settings_notify_completion),
+                SwitchRow(
+                    label = stringResource(R.string.settings_notify_completion),
                     checked = settings.notifications.seriesCompletion,
-                    onCheckedChange = { checked ->
+                    onChange = { checked ->
                         viewModel.setNotifications(
                             settings.notifications.copy(seriesCompletion = checked),
                         )
@@ -257,7 +243,7 @@ fun SettingsScreen(
                 )
                 Text(
                     text = stringResource(R.string.settings_notification_permission_note),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -265,11 +251,11 @@ fun SettingsScreen(
 
         item {
             SettingsCard(title = stringResource(R.string.settings_home_sections)) {
-                HomeSectionKey.entries.forEach { section ->
-                    NotificationToggle(
-                        title = homeSectionLabel(section),
+                HomeSectionKey.onHome.forEach { section ->
+                    SwitchRow(
+                        label = homeSectionLabel(section),
                         checked = section in settings.homeSections,
-                        onCheckedChange = { enabled -> viewModel.setHomeSection(section, enabled) },
+                        onChange = { enabled -> viewModel.setHomeSection(section, enabled) },
                     )
                 }
             }
@@ -283,22 +269,22 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onOpenBackup) {
+                QuietButton(onClick = onOpenBackup) {
                     Text(stringResource(R.string.settings_open_backup))
                 }
             }
         }
 
         item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text(
                     text = stringResource(R.string.settings_version, state.versionName),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = stringResource(R.string.settings_attribution),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -312,19 +298,14 @@ fun SettingsScreen(
             text = {
                 Column {
                     LibrarySort.entries.forEach { sort ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = settings.defaultLibrarySort == sort,
-                                onClick = {
-                                    viewModel.setDefaultSort(sort)
-                                    showSortDialog = false
-                                },
-                            )
-                            Text(sortLabel(sort), style = MaterialTheme.typography.bodyMedium)
-                        }
+                        ChoiceRow(
+                            label = sortLabel(sort),
+                            selected = settings.defaultLibrarySort == sort,
+                            onSelect = {
+                                viewModel.setDefaultSort(sort)
+                                showSortDialog = false
+                            },
+                        )
                     }
                 }
             },
@@ -339,32 +320,9 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
-        SectionHeader(title = title, modifier = Modifier.padding(horizontal = 0.dp))
-        SurfaceCard {
-            Column { content() }
-        }
-    }
-}
-
-@Composable
-private fun NotificationToggle(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+        SectionHeader(title = title, margin = 0.dp)
+        content()
     }
 }
 
@@ -402,7 +360,7 @@ private fun sortLabel(sort: LibrarySort): String = stringResource(
 private fun homeSectionLabel(section: HomeSectionKey): String = stringResource(
     when (section) {
         HomeSectionKey.CONTINUE_WATCHING -> R.string.home_continue_watching
-        HomeSectionKey.UPCOMING_EPISODES -> R.string.home_upcoming
+        HomeSectionKey.UPCOMING_EPISODES -> R.string.home_next_days
         HomeSectionKey.RECENTLY_WATCHED -> R.string.home_recently_watched
         HomeSectionKey.WATCHLIST -> R.string.home_watchlist
         HomeSectionKey.RECOMMENDATIONS -> R.string.home_recommendations
@@ -411,4 +369,5 @@ private fun homeSectionLabel(section: HomeSectionKey): String = stringResource(
     },
 )
 
-private fun formatHour(hour: Int): String = "%02d:00".format(hour)
+@Composable
+private fun formatHour(hour: Int): String = String.format(appLocale(), "%02d:%02d", hour, 0)

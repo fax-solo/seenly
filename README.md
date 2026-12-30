@@ -31,13 +31,14 @@ backend, analytics service, or cloud sync.
 
 ### Library and tracking
 
-- Home dashboard with seven configurable sections: continue watching, upcoming
-  episodes, recently watched, watchlist, recommendations, quick stats, and an
-  activity calendar. The "For you" section is a swipeable recommendation deck:
-  artwork stays centred, swiping right (or tapping Add) imports the title, and
-  swiping left dismisses it permanently. A "View all" screen lists every
-  candidate with the same actions.
-- Library grid with search, type/category/status/genre filters, minimum rating,
+- Home opens on the next episode with a one-tap "Mark as seen" and Undo, then what
+  else you are watching and the next 7 days. Both parts under the next episode can
+  be hidden in Settings.
+- Discover opens on a swipeable recommendation deck. Swiping towards "Plan to
+  watch" adds the title, swiping the other way dismisses it permanently, and "I have
+  already seen it" adds it as seen on its original air dates. "See all suggestions"
+  lists every candidate.
+- Library shelves by status, and a grid with search, type/category/status/genre filters, minimum rating,
   release-year filters, and six sort orders.
 - Detail screens for titles, seasons, and episodes, with progress, next-episode
   calculation, quick actions, related titles, provider metadata, and external
@@ -75,8 +76,9 @@ backend, analytics service, or cloud sync.
 - Deterministic local recommendations based on rated/completed/favorite genres;
   no server profiling. The remote recommendation deck extends this with sequels
   and genre-matched titles, never suggesting library titles back.
-- Reviews hub and a More hub for lists, calendar, goals, reviews, backup, and
-  settings.
+- A You tab with the hours of each month, a month view of the days you watched,
+  categories, all-time statistics, and links to lists, calendar, goals, reviews,
+  sync, backup, and settings.
 
 ### Discovery
 
@@ -109,7 +111,7 @@ backend, analytics service, or cloud sync.
 
 - Jetpack Compose and Material 3 with a cinematic dark-first palette and amber
   accent; light, dark, and system modes are persisted.
-- Full English and Arabic resource sets (411 keys each), RTL support, and an
+- Full English and Arabic resource sets (423 keys each), RTL support, and an
   in-app language override persisted in DataStore. Dates, numbers, weekday and
   month names, notification channel names, and notification bodies follow the
   app language configuration rather than the raw system default locale.
@@ -254,6 +256,64 @@ memory, stop other Gradle/Kotlin daemons before running tests or lint.
 
 ---
 
+## Web app and browser extension
+
+`web/` is Seenly for the browser and `extension/` tracks what you watch
+automatically. Both run only on your computer. See [REPORT.md](REPORT.md) for what
+they do and their limits.
+
+Needs Node.js 22.13 or newer. There is nothing to install.
+
+```bash
+cd web
+node server.js      # then open http://localhost:4747
+npm test
+```
+
+- **Chrome, Edge, Brave:** open `chrome://extensions`, turn on Developer mode, choose
+  "Load unpacked" and pick the `extension` folder.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose "Load Temporary
+  Add-on" and pick `extension/manifest.json`. If the Seenly button asks for website
+  access, allow it. Firefox removes temporary add-ons when it closes.
+
+**Phone sync:** choose "Pair my phone" in the web app's Settings, then open You >
+Sync with PC in the Android app and type the code. Episodes and films finished on the
+PC are added to the phone when both are on the same network. It is one way, PC to
+phone. The PC listens on port 4748 (TCP and UDP) only while paired, and everything is
+encrypted with a key made from the code. `SEENLY_SYNC_PORT` exists for tests; the
+phone expects 4748.
+
+`SEENLY_DB` changes where the library file is stored. `SEENLY_PORT` changes the
+port, but the extension expects 4747.
+
+---
+
+## Try the phone app in the browser
+
+```bash
+node livephone/start.mjs      # then open http://localhost:4750
+```
+
+This runs the real app code in simulated Android (Robolectric) on this computer and
+shows it at phone size, 375x812. Click, drag or use the wheel to scroll, type into
+fields, and use Esc or the browser's Back button for Back. When a file in `app/src/main`
+changes, the page updates by itself. Only this computer can open it.
+
+- It needs Java 17 and Node.js. It installs nothing.
+- The library is made-up test data and starts fresh each time. Discover asks the same
+  public catalogues as the app; there are no accounts.
+- `livephone/` is not part of the app. `live.init.gradle` adds it to the unit-test
+  classes only when `start.mjs` builds, so an APK never contains it.
+- `LIVEPHONE_DENSITY=2` gives a sharper but slower picture. `LIVEPHONE_PORT` changes the
+  port.
+
+**Still needs a real phone:** installing and updating the APK, real notifications and
+permission questions, reminders and other background work, the phone's own keyboard and
+back gesture, file pickers, status-bar and camera-cutout spacing, pairing with the PC over
+Wi-Fi, battery use, and real speed.
+
+---
+
 ## Architecture
 
 ```text
@@ -340,7 +400,7 @@ The project was verified locally with JDK 17 and installed/launched on a
 physical Samsung SM-A055F:
 
 ```text
-./gradlew :app:testDebugUnitTest   -> 109 tests, 0 failures
+./gradlew :app:testDebugUnitTest   -> 134 tests, 0 failures
 ./gradlew :app:lintDebug           -> no lint errors (46 advisory warnings)
 ./gradlew :app:assembleDebug       -> build successful
 ```

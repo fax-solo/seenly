@@ -8,6 +8,7 @@ import com.seenly.app.core.common.Outcome
 import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
+import com.seenly.app.domain.providers.ProviderLink
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,20 @@ data class DiscoverUiState(
     val linkCandidate: ProviderMedia? = null,
     val linkCandidateLocalId: Long? = null,
     val importedMediaId: Long? = null,
-)
+    /** Provider titles that are already in the library, with their library id. */
+    val inLibrary: Map<ProviderLink, Long> = emptyMap(),
+    /** Titles being added with their + button. */
+    val adding: Set<ProviderLink> = emptySet(),
+    val addedTitle: String? = null,
+    val addedMediaId: Long? = null,
+    /** The title was joined to one already in the library, which keeps its status. */
+    val addedByLinking: Boolean = false,
+    val addError: AppError? = null,
+) {
+    fun libraryId(item: ProviderMedia): Long? = inLibrary[item.link]
+}
+
+val ProviderMedia.link: ProviderLink get() = ProviderLink(provider, externalId)
 
 class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -52,6 +66,55 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
     init {
         loadTrending(reset = true)
         loadSeasonal()
+        viewModelScope.launch {
+            container.catalogRepository.observeLibraryLinks().collect { links ->
+                _state.update { it.copy(inLibrary = links) }
+            }
+        }
+    }
+
+    /** The + on a poster: adds the title without leaving the page. */
+    fun quickAdd(item: ProviderMedia) {
+        val current = _state.value
+        if (item.link in current.adding || current.libraryId(item) != null) return
+        _state.update { it.copy(adding = it.adding + item.link, addError = null) }
+        viewModelScope.launch {
+            val match = container.catalogRepository.findPotentialLocalMatch(item)
+            if (match != null) {
+                _state.update {
+                    it.copy(adding = it.adding - item.link, linkCandidate = item, linkCandidateLocalId = match)
+                }
+            } else {
+                addInPlace(item, linkToMediaId = null)
+            }
+        }
+    }
+
+    private suspend fun addInPlace(item: ProviderMedia, linkToMediaId: Long?) {
+        _state.update { it.copy(adding = it.adding + item.link, addError = null) }
+        val result = container.catalogRepository.importTitle(item.provider, item.externalId, linkToMediaId)
+        _state.update {
+            when (result) {
+                is Outcome.Success -> it.copy(
+                    adding = it.adding - item.link,
+                    addedTitle = item.title,
+                    addedMediaId = result.value,
+                    addedByLinking = linkToMediaId != null,
+                )
+                is Outcome.Failure -> it.copy(adding = it.adding - item.link, addError = result.error)
+            }
+        }
+    }
+
+    /** Forgets the message about [mediaId], but not a newer one. */
+    fun dismissAdded(mediaId: Long) {
+        _state.update {
+            if (it.addedMediaId == mediaId) it.copy(addedTitle = null, addedMediaId = null) else it
+        }
+    }
+
+    fun dismissAddError() {
+        _state.update { it.copy(addError = null) }
     }
 
     fun onQueryChange(query: String) {
@@ -155,7 +218,13 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
         val item = current.linkCandidate ?: return
         val localId = current.linkCandidateLocalId
         _state.update { it.copy(linkCandidate = null, linkCandidateLocalId = null) }
-        import(item, linkToMediaId = if (link) localId else null)
+        val linkTo = if (link) localId else null
+        // Asked from a poster's +, the answer keeps the user on the page.
+        if (current.selected == null) {
+            viewModelScope.launch { addInPlace(item, linkTo) }
+        } else {
+            import(item, linkToMediaId = linkTo)
+        }
     }
 
     fun dismissLinkDialog() {

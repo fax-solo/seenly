@@ -24,7 +24,7 @@ environment limitations rather than unfinished code.
 - [x] Edge-to-edge system bars and dynamic bar appearance
 - [x] Shared components: cards, posters, rating stars, status pills, empty/error
       states, dialogs, date picker, section headers
-- [x] Full English and Arabic resources (411 keys each, placeholder parity)
+- [x] Full English and Arabic resources (423 keys each, placeholder parity)
 - [x] RTL support, auto-mirrored directional icons, persisted in-app language
 - [x] Locale-aware dates, numbers, calendar labels, and notification content
 - [x] No hardcoded user-facing UI strings
@@ -70,10 +70,11 @@ environment limitations rather than unfinished code.
 
 ## 5. UI
 
-- [x] Navigation shell: Home / Library / Discover / Stats / More
-- [x] Home with seven configurable sections and a swipeable recommendation deck
-- [x] Library: filters, search, sort, manual add
-- [x] Discover: merged keyless search/trending with category chips only
+- [x] Navigation shell: Home / Library / Discover / You
+- [x] Home with the next episode and two configurable sections
+- [x] Library: shelves by status, filters, search, sort, manual add
+- [x] Discover: swipeable recommendation deck, merged keyless search/trending with
+      category chips only
 - [x] Details: seasons, episodes, progress actions, history, review, rating,
       external ratings, completion snackbar
 - [x] Lists and list detail with reorder/favorites/read-only Plan to Watch and
@@ -81,13 +82,13 @@ environment limitations rather than unfinished code.
 - [x] Recommendations "View all" screen
 - [x] Calendar
 - [x] Goals
-- [x] Statistics
+- [x] You: month view, categories, all-time statistics, links to other pages
 - [x] Reviews
 - [x] Backup screen with SAF export/import and merge/replace confirmation
 - [x] Settings: theme, language, notifications (including finished titles), home
       sections, default sort, backup link, version
 - [x] Manual add screen
-- [x] More hub and About/attribution
+- [x] About/attribution, at the end of You
 - [x] Error mapping and localized messages
 
 ## 6. Privacy, security, and manifest
@@ -124,16 +125,16 @@ environment limitations rather than unfinished code.
 - [x] Rotten Tomatoes public-page parser tests
 - [x] DataStore settings persistence tests (including deck dismissals and the
       completion-notification toggle)
-- [x] Full suite: 109 tests, 0 failures
+- [x] Full suite: 134 tests, 0 failures
 
 ## 8. Verification and delivery
 
 - [x] `:app:compileDebugKotlin`
-- [x] `:app:testDebugUnitTest` (109 tests)
+- [x] `:app:testDebugUnitTest` (134 tests)
 - [x] `:app:lintDebug` (no errors; advisory warnings only)
 - [x] `:app:assembleDebug`
 - [x] Debug APK at `app/build/outputs/apk/debug/app-debug.apk`
-- [x] String/resource audit: 411/411 keys, placeholder parity, no unused
+- [x] String/resource audit: 423/423 keys, placeholder parity, no unused
       string resources
 - [x] Permission and merged-manifest audit
 - [x] Dependency audit: no analytics, ads, Firebase, Play Services, or backend SDKs

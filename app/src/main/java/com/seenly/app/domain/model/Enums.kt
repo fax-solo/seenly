@@ -126,4 +126,10 @@ enum class HomeSectionKey {
     RECOMMENDATIONS,
     QUICK_STATS,
     ACTIVITY_CALENDAR,
+    ;
+
+    companion object {
+        /** Sections Home still shows. The others moved to Discover and You; their names stay for saved settings. */
+        val onHome = listOf(CONTINUE_WATCHING, UPCOMING_EPISODES)
+    }
 }

@@ -19,21 +19,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,16 +58,18 @@ import com.seenly.app.AppContainer
 import com.seenly.app.R
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.WatchStatus
-import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ConfirmDialog
 import com.seenly.app.ui.components.EmptyState
+import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PosterImage
+import com.seenly.app.ui.components.QuietButton
+import com.seenly.app.ui.components.RoundButton
 import com.seenly.app.ui.components.mediaListName
 import com.seenly.app.ui.components.watchStatusLabel
 import com.seenly.app.ui.seenlyViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListDetailScreen(
     container: AppContainer,
@@ -85,27 +86,11 @@ fun ListDetailScreen(
     var showBulkConfirm by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = state.list?.let { mediaListName(it) }.orEmpty(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
-                }
-            },
-            actions = {
-                if (state.list != null && !state.isPlanList) {
-                    IconButton(onClick = { showAdd = true }) {
-                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_titles))
-                    }
-                }
-            },
-        )
+        PageHeader(title = state.list?.let { mediaListName(it) }.orEmpty(), onBack = onBack) {
+            if (state.list != null && !state.isPlanList) {
+                RoundButton(Icons.Rounded.Add, stringResource(R.string.add_titles), { showAdd = true })
+            }
+        }
 
         if (errorText != null) {
             ErrorBanner(message = errorText, onDismiss = viewModel::dismissError)
@@ -116,7 +101,7 @@ fun ListDetailScreen(
                 text = state.list?.description.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
         if (state.isPlanList) {
@@ -124,7 +109,7 @@ fun ListDetailScreen(
                 text = stringResource(R.string.list_plan_to_watch_info),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
 
@@ -152,7 +137,7 @@ fun ListDetailScreen(
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(state.items, key = { it.media.id }) { entry ->
@@ -203,9 +188,9 @@ private fun BulkCompleteSection(
     onRequest: () -> Unit,
     onDismissResult: () -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
         if (itemCount > 0) {
-            FilledTonalButton(onClick = onRequest, enabled = !completing) {
+            QuietButton(onClick = onRequest, enabled = !completing) {
                 if (completing) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
@@ -255,6 +240,7 @@ private fun ListItemRow(
     onRemove: () -> Unit,
 ) {
     var showStatusMenu by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -287,12 +273,12 @@ private fun ListItemRow(
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)
                             .clickable { showStatusMenu = true }
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                            .heightIn(min = 40.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = watchStatusLabel(entry.status),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Icon(
@@ -323,33 +309,39 @@ private fun ListItemRow(
                     Icon(
                         Icons.Rounded.CheckCircle,
                         contentDescription = stringResource(R.string.list_mark_title_completed),
-                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
-            if (canReorder) {
-                IconButton(onClick = onMoveUp) {
-                    Icon(
-                        Icons.Rounded.ArrowUpward,
-                        contentDescription = stringResource(R.string.move_up),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                IconButton(onClick = onMoveDown) {
-                    Icon(
-                        Icons.Rounded.ArrowDownward,
-                        contentDescription = stringResource(R.string.move_down),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            if (canRemove) {
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = stringResource(R.string.remove_from_list),
-                        modifier = Modifier.size(18.dp),
-                    )
+            if (canReorder || canRemove) {
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more))
+                    }
+                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        val choose = { action: () -> Unit ->
+                            showMenu = false
+                            action()
+                        }
+                        if (canReorder) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.move_up)) },
+                                leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                                onClick = { choose(onMoveUp) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.move_down)) },
+                                leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                                onClick = { choose(onMoveDown) },
+                            )
+                        }
+                        if (canRemove) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.remove_from_list)) },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                onClick = { choose(onRemove) },
+                            )
+                        }
+                    }
                 }
             }
         }

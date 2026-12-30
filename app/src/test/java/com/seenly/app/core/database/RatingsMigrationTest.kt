@@ -1,6 +1,8 @@
 package com.seenly.app.core.database
 
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,6 +20,8 @@ class RatingsMigrationTest {
     val helper: MigrationTestHelper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
         SeenlyDatabase::class.java,
+        emptyList(),
+        FullPathOpenHelperFactory(),
     )
 
     @Test
@@ -52,6 +56,22 @@ class RatingsMigrationTest {
             }
         }
         migrated.close()
+    }
+
+    /**
+     * Room asks for the database by its full path and compares that with the open helper's
+     * name. It only understands "/" there, so on Windows the helper must give the full path.
+     */
+    private class FullPathOpenHelperFactory : SupportSQLiteOpenHelper.Factory {
+        override fun create(
+            configuration: SupportSQLiteOpenHelper.Configuration,
+        ): SupportSQLiteOpenHelper {
+            val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            val path = configuration.name?.let { configuration.context.getDatabasePath(it).path }
+            return object : SupportSQLiteOpenHelper by helper {
+                override val databaseName: String? = path
+            }
+        }
     }
 
     private companion object {

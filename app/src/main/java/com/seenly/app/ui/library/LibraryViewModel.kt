@@ -7,14 +7,15 @@ import com.seenly.app.core.common.AppError
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.LibraryFilter
 import com.seenly.app.domain.model.LibrarySort
+import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.WatchStatus
 import java.text.Collator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 data class LibraryUiState(
@@ -25,7 +26,19 @@ data class LibraryUiState(
     val filter: LibraryFilter = LibraryFilter(),
     val sort: LibrarySort = LibrarySort.RECENTLY_ADDED,
     val error: AppError? = null,
-)
+) {
+    /** Shelves while browsing; one grid as soon as something narrower is asked for. */
+    val shelves: Boolean
+        get() = filter.query.isBlank() && filter.statuses.isEmpty() && filter.genres.isEmpty() &&
+            filter.minimumRating == null
+
+    val category: MediaCategory?
+        get() = MediaCategory.entries.firstOrNull { it.types == filter.types }
+}
+
+/** Every type of title in this category. */
+val MediaCategory.types: Set<MediaType>
+    get() = MediaType.entries.filter { it.category == this }.toSet()
 
 class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -62,11 +75,9 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         filter.value = filter.value.copy(query = query)
     }
 
-    fun toggleStatus(status: WatchStatus) {
-        val current = filter.value.statuses
-        filter.value = filter.value.copy(
-            statuses = if (status in current) current - status else current + status,
-        )
+    /** Opens one status as a full grid, or goes back to the shelves. */
+    fun showStatus(status: WatchStatus?) {
+        filter.value = filter.value.copy(statuses = setOfNotNull(status))
     }
 
     fun setSort(sort: LibrarySort) {
@@ -88,7 +99,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearFilters() {
-        filter.value = LibraryFilter(query = filter.value.query)
+        filter.value = LibraryFilter(query = filter.value.query, statuses = filter.value.statuses)
     }
 
     fun clearAll() {

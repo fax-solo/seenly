@@ -11,26 +11,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,19 +35,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.AppContainer
 import com.seenly.app.R
 import com.seenly.app.domain.repository.BackupSummary
 import com.seenly.app.domain.repository.ImportMode
-import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.appErrorText
+import com.seenly.app.ui.components.ChoiceRow
+import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.PageHeader
+import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.SurfaceCard
 import com.seenly.app.ui.seenlyViewModel
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackupScreen(
     container: AppContainer,
@@ -80,14 +81,7 @@ fun BackupScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.backup_title)) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back))
-                }
-            },
-        )
+        PageHeader(title = stringResource(R.string.backup_title), onBack = onBack)
         if (state.working) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
@@ -98,7 +92,7 @@ fun BackupScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -117,7 +111,7 @@ fun BackupScreen(
             }
 
             item {
-                SurfaceCard {
+                Column(Modifier.padding(top = 16.dp)) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -143,6 +137,7 @@ fun BackupScreen(
                                 exportLauncher.launch("seenly-backup-${LocalDate.now()}.json")
                             },
                             enabled = !state.working,
+                            modifier = Modifier.heightIn(min = 52.dp),
                         ) {
                             Text(stringResource(R.string.backup_export))
                         }
@@ -151,13 +146,13 @@ fun BackupScreen(
             }
 
             item {
-                SurfaceCard {
+                Column(Modifier.padding(top = 16.dp)) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Rounded.FileUpload,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
@@ -172,11 +167,12 @@ fun BackupScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
+                        QuietButton(
                             onClick = {
                                 importLauncher.launch(arrayOf("application/json", "text/plain"))
                             },
                             enabled = !state.working,
+                            modifier = Modifier.heightIn(min = 52.dp),
                         ) {
                             Text(stringResource(R.string.backup_import))
                         }
@@ -185,7 +181,7 @@ fun BackupScreen(
             }
 
             item {
-                SurfaceCard {
+                Column(Modifier.padding(top = 16.dp)) {
                     Column {
                         Text(
                             text = stringResource(R.string.backup_about_title),
@@ -200,13 +196,13 @@ fun BackupScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = stringResource(R.string.backup_credentials_note),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.backup_schema_note),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -224,51 +220,18 @@ fun BackupScreen(
             title = { Text(stringResource(R.string.backup_choose_mode)) },
             text = {
                 Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = !replaceSelected,
-                            onClick = { replaceSelected = false },
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.backup_merge),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                text = stringResource(R.string.backup_merge_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = replaceSelected,
-                            onClick = { replaceSelected = true },
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.backup_replace),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                text = stringResource(R.string.backup_replace_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ChoiceRow(
+                        label = stringResource(R.string.backup_merge),
+                        note = stringResource(R.string.backup_merge_description),
+                        selected = !replaceSelected,
+                        onSelect = { replaceSelected = false },
+                    )
+                    ChoiceRow(
+                        label = stringResource(R.string.backup_replace),
+                        note = stringResource(R.string.backup_replace_description),
+                        selected = replaceSelected,
+                        onSelect = { replaceSelected = true },
+                    )
                     if (replaceSelected) {
                         Spacer(Modifier.height(8.dp))
                         Text(

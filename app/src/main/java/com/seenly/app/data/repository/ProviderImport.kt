@@ -11,6 +11,7 @@ import com.seenly.app.data.local.entity.ProgressEntity
 import com.seenly.app.data.local.entity.ProviderIdEntity
 import com.seenly.app.data.local.entity.SeasonEntity
 import androidx.room.withTransaction
+import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.providers.ProviderMediaDetails
@@ -23,6 +24,12 @@ import com.seenly.app.domain.providers.ProviderMediaDetails
  * ([MediaEntity.locallyEdited]) the editable core fields are left alone.
  */
 internal object ProviderImport {
+
+    /** An anime stays an anime when a general catalogue calls it just a film or a series. */
+    private fun isMoreExact(existing: String, mapped: MediaType): Boolean {
+        val type = MediaType.fromStorage(existing) ?: return false
+        return type.isAnimation && !mapped.isAnimation && type.isSeries == mapped.isSeries
+    }
 
     suspend fun applyGenres(db: SeenlyDatabase, mediaId: Long, names: List<String>) {
         val mediaDao = db.mediaDao()
@@ -152,7 +159,7 @@ internal object ProviderImport {
             mediaId = existing.id
             val keepLocal = existing.locallyEdited
             val updated = existing.copy(
-                type = if (keepLocal) existing.type else mapped.type.name,
+                type = if (keepLocal || isMoreExact(existing.type, mapped.type)) existing.type else mapped.type.name,
                 title = if (keepLocal) existing.title else mapped.title,
                 originalTitle = if (keepLocal) {
                     existing.originalTitle

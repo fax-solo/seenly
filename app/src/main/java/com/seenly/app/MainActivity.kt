@@ -20,6 +20,11 @@ import com.seenly.app.ui.navigation.SeenlyRoot
 import com.seenly.app.ui.theme.SeenlyTheme
 
 class MainActivity : AppCompatActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as SeenlyApp).container.syncWithPc()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -53,7 +58,6 @@ class MainActivity : AppCompatActivity() {
                 SideEffect {
                     val window = (view.context as? Activity)?.window ?: return@SideEffect
                     val controller = WindowCompat.getInsetsController(window, view)
-                    controller.isAppearanceLightStatusBars = !darkTheme
                     controller.isAppearanceLightNavigationBars = !darkTheme
                 }
             }
