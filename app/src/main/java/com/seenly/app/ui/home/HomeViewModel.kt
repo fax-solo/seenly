@@ -8,6 +8,8 @@ import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
 import com.seenly.app.domain.model.ContinueWatchingItem
 import com.seenly.app.domain.model.HomeSectionKey
+import com.seenly.app.domain.model.LibraryEntry
+import com.seenly.app.domain.model.TrackedState
 import com.seenly.app.domain.model.UpcomingEpisode
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.repository.WatchRepository
@@ -33,14 +35,20 @@ data class HomeMark(
     val earlierViewings: Set<Long> = emptySet(),
 )
 
+private const val PLANNED_SHOWN = 12
+
 data class HomeUiState(
     val loading: Boolean = true,
     val sections: List<HomeSectionKey> = HomeSectionKey.entries.toList(),
     val continueWatching: List<ContinueWatchingItem> = emptyList(),
     val upcoming: List<UpcomingEpisode> = emptyList(),
+    /** Titles saved for later, newest first. */
+    val planned: List<LibraryEntry> = emptyList(),
     val librarySize: Int = 0,
     val today: LocalDate = LocalDate.now(),
     val lastMark: HomeMark? = null,
+    /** Videos tracking could not recognise by itself. */
+    val questions: Int = 0,
     val error: AppError? = null,
 )
 
@@ -66,6 +74,8 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     sections = settings.homeSections,
                     continueWatching = feedData.first,
                     upcoming = feedData.second.take(12),
+                    planned = library.filter { it.status == WatchStatus.PLAN_TO_WATCH }
+                        .sortedByDescending { it.media.addedAt }.take(PLANNED_SHOWN),
                     librarySize = library.size,
                     today = container.clock.today(),
                 )
@@ -74,8 +84,14 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     it.copy(loading = false, error = AppError.Unknown(failure))
                 }
             }.collect { newState ->
-                _state.update { newState.copy(lastMark = it.lastMark, error = it.error) }
+                _state.update { newState.copy(lastMark = it.lastMark, questions = it.questions, error = it.error) }
             }
+        }
+        viewModelScope.launch {
+            container.trackingRepository.observeVideos()
+                .map { videos -> videos.count { it.state == TrackedState.REVIEW } }
+                .catch { emit(0) }
+                .collect { count -> _state.update { it.copy(questions = count) } }
         }
     }
 

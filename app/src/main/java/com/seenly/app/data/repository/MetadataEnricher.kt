@@ -5,10 +5,14 @@ import com.seenly.app.data.remote.cinemeta.CinemetaProvider
 import com.seenly.app.data.remote.jikan.JikanProvider
 import com.seenly.app.data.remote.ratings.MyAnimeListClient
 import com.seenly.app.data.remote.ratings.RottenTomatoesClient
+import com.seenly.app.data.remote.ratings.TomatoQuestion
+import com.seenly.app.data.remote.ratings.TomatoScores
 import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
+import com.seenly.app.domain.model.ProviderId
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -74,15 +78,9 @@ class MetadataEnricher(
                 }
         }
         val tomatoes = async {
-            if (!includeScrapedRatings) return@async null
-            if (media.rottenTomatoesRating != null) return@async null
-            val releaseDate = media.releaseDate
-            // Unreleased titles cannot have a Tomatometer yet; skip the request.
-            if (releaseDate != null && releaseDate.isAfter(clock.today().plusMonths(1))) {
-                return@async null
-            }
+            if (!includeScrapedRatings || media.rottenTomatoesRating != null) return@async null
             guarded(timeoutMillis) {
-                rottenTomatoes.tomatometerScore(media.title, releaseDate?.year, isSeries)
+                tomatoes(media.title, media.alternateTitles, media.releaseDate, isSeries, catalogueNumbers(media))
             }
         }
         val imdbResult = imdb.await()
@@ -90,8 +88,30 @@ class MetadataEnricher(
             imdbId = media.imdbId ?: imdbResult?.first,
             imdbRating = media.imdbRating ?: imdbResult?.second,
             malRating = media.malRating ?: malRating.await(),
-            rottenTomatoesRating = media.rottenTomatoesRating ?: tomatoes.await(),
+            rottenTomatoesRating = media.rottenTomatoesRating ?: tomatoes.await()?.critics,
+            rottenTomatoesAudience = media.rottenTomatoesAudience ?: tomatoes.await()?.audience,
         )
+    }
+
+    /** Null when Rotten Tomatoes has no rating for it. */
+    suspend fun tomatoes(
+        title: String,
+        otherTitles: List<String>,
+        released: LocalDate?,
+        isSeries: Boolean,
+        ids: Map<String, String>,
+    ): TomatoScores? {
+        // What is not out yet cannot have a rating.
+        if (released != null && released.isAfter(clock.today().plusMonths(1))) return null
+        return rottenTomatoes.scores(TomatoQuestion(listOf(title) + otherTitles, released?.year, isSeries, ids))
+    }
+
+    private fun catalogueNumbers(media: ProviderMedia): Map<String, String> = buildMap {
+        (listOf(media.link) + media.sameAs).forEach { link ->
+            wikidataProperty(link.provider, media.type.hasEpisodes)?.let { put(it, link.externalId.substringAfterLast('/')) }
+        }
+        media.imdbId?.let { put(WIKIDATA_IMDB, it) }
+        media.malId?.let { put(WIKIDATA_MAL, it.toString()) }
     }
 
     /**
@@ -137,7 +157,8 @@ class MetadataEnricher(
                         episode.copy(
                             title = episode.title?.takeIf { it.isNotBlank() }
                                 ?: remote.title?.takeIf { it.isNotBlank() },
-                            airDate = episode.airDate ?: remote.airDate,
+                            airDate = episode.airDate.takeUnless { episode.airDateGuessed } ?: remote.airDate ?: episode.airDate,
+                            airDateGuessed = episode.airDateGuessed && remote.airDate == null,
                             stillUrl = episode.stillUrl ?: remote.stillUrl,
                             synopsis = episode.synopsis ?: remote.synopsis,
                         )
@@ -196,12 +217,23 @@ class MetadataEnricher(
         null
     }
 
-    private companion object {
-        const val ENRICH_TIMEOUT_MS = 4_000L
-        const val MAL_JIKAN_TIMEOUT_MS = 1_500L
-        const val IMDB_RESOLVE_TIMEOUT_MS = 3_000L
-        const val CINEMETA_EPISODES_TIMEOUT_MS = 4_000L
-        const val MAX_IMDB_TITLE_LOOKUPS = 3
-        val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
+    companion object {
+        const val WIKIDATA_IMDB = "P345"
+        private const val WIKIDATA_MAL = "P4086"
+
+        /** Under which property Wikidata keeps a catalogue's number. */
+        fun wikidataProperty(provider: ProviderId, isSeries: Boolean): String? = when (provider) {
+            ProviderId.ANILIST -> "P8729"
+            ProviderId.TMDB -> if (isSeries) "P4983" else "P4947"
+            ProviderId.CINEMETA -> WIKIDATA_IMDB
+            else -> null
+        }
+
+        private const val ENRICH_TIMEOUT_MS = 4_000L
+        private const val MAL_JIKAN_TIMEOUT_MS = 1_500L
+        private const val IMDB_RESOLVE_TIMEOUT_MS = 3_000L
+        private const val CINEMETA_EPISODES_TIMEOUT_MS = 4_000L
+        private const val MAX_IMDB_TITLE_LOOKUPS = 3
+        private val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
     }
 }

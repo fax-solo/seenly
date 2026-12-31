@@ -47,7 +47,9 @@ data class EpisodeKey(
     val episodeId: Long,
     val seasonNumber: Int?,
     val episodeNumber: Int?,
-)
+) {
+    val isSpecial: Boolean get() = (seasonNumber ?: 0) == 0
+}
 
 data class ActivityRow(
     val eventId: Long,

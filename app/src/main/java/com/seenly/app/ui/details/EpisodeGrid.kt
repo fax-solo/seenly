@@ -7,10 +7,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,13 +16,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,17 +47,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.seenly.app.R
 import com.seenly.app.domain.model.Episode
 import com.seenly.app.domain.model.Season
+import com.seenly.app.ui.components.ChoicePill
+import com.seenly.app.ui.components.PillRow
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.formatNumber
 import com.seenly.app.ui.theme.Coral
 import com.seenly.app.ui.theme.OnCoral
 import java.time.LocalDate
 
-/** Seasons in a row; the open one is spelled out, the others are just their number. */
+/** Seasons in a row, the open one filled. */
 @Composable
 internal fun SeasonTabs(seasons: List<Season>, selectedId: Long?, onSelect: (Long) -> Unit) {
     val list = rememberLazyListState()
@@ -71,44 +68,9 @@ internal fun SeasonTabs(seasons: List<Season>, selectedId: Long?, onSelect: (Lon
     LaunchedEffect(selectedIndex) {
         if (selectedIndex > 1) list.scrollToItem(selectedIndex - 1)
     }
-    LazyRow(
-        state = list,
-        modifier = Modifier.selectableGroup(),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-    ) {
-        itemsIndexed(seasons, key = { _, season -> season.id }) { _, season ->
-            val selected = season.id == selectedId
-            val full = seasonLabel(season)
-            Column(
-                modifier = Modifier
-                    .selectable(selected = selected, role = Role.Tab) { onSelect(season.id) }
-                    .semantics { contentDescription = full }
-                    .width(IntrinsicSize.Max)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = if (selected || season.number == null) full else formatNumber(season.number),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .padding(top = 8.dp, bottom = 5.dp)
-                        .clearAndSetSemantics {},
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 3.dp)
-                        .background(if (selected) Coral else MaterialTheme.colorScheme.background, CircleShape),
-                )
-            }
+    PillRow(state = list) {
+        items(seasons, key = { it.id }) { season ->
+            ChoicePill(label = seasonLabel(season), selected = season.id == selectedId, onClick = { onSelect(season.id) }, role = Role.Tab)
         }
     }
 }
@@ -240,7 +202,7 @@ internal fun EpisodeSheet(
                 }
                 episode.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
                     Spacer(Modifier.height(8.dp))
-                    Text(text = synopsis, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = synopsis, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -307,12 +269,15 @@ internal fun seasonLabel(season: Season): String =
 
 @Composable
 internal fun episodeName(episode: Episode): String {
-    val title = episode.title?.takeIf { it.isNotBlank() }
     val number = episode.number?.let { stringResource(R.string.episode_number, it) }
     return when {
-        // Many catalogues name episodes just "Episode 3".
-        number != null && (title == null || title.equals(number, ignoreCase = true)) -> number
-        number != null -> "$number · $title"
-        else -> title ?: stringResource(R.string.untitled_episode)
+        number != null -> episode.ownTitle?.let { "$number · $it" } ?: number
+        else -> episode.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.untitled_episode)
     }
 }
+
+/** Many catalogues name episodes just "Episode 3", whatever language the app is in. */
+internal val Episode.ownTitle: String?
+    get() = title?.takeIf { it.isNotBlank() && !it.trim().matches(ONLY_A_NUMBER) }
+
+private val ONLY_A_NUMBER = Regex("(episode|ep\\.?|الحلقة)\\s*\\d+", RegexOption.IGNORE_CASE)

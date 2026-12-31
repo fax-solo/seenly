@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -62,6 +63,7 @@ import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ConfirmDialog
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingRows
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.QuietButton
@@ -124,9 +126,7 @@ fun ListDetailScreen(
         }
 
         if (state.loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator()
-            }
+            LoadingRows()
         } else if (state.items.isEmpty()) {
             EmptyState(
                 icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
@@ -211,7 +211,7 @@ private fun BulkCompleteSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (completedCount > 0) {
-                        stringResource(R.string.list_mark_completed_done, completedCount)
+                        pluralStringResource(R.plurals.list_mark_completed_done, completedCount, completedCount)
                     } else {
                         stringResource(R.string.list_mark_completed_none)
                     },

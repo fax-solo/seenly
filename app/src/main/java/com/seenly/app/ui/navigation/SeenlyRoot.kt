@@ -2,6 +2,10 @@ package com.seenly.app.ui.navigation
 
 import android.app.Activity
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -24,9 +28,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -65,10 +73,12 @@ import com.seenly.app.ui.manual.ManualAddScreen
 import com.seenly.app.ui.recommendations.RecommendationsScreen
 import com.seenly.app.ui.reviews.ReviewsScreen
 import com.seenly.app.ui.settings.SettingsScreen
+import com.seenly.app.ui.account.AccountScreen
 import com.seenly.app.ui.sync.PcSyncScreen
+import com.seenly.app.ui.tracking.TrackingScreen
 import com.seenly.app.ui.theme.LocalDarkTheme
 import com.seenly.app.ui.you.YouScreen
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 object Routes {
     const val HOME = "home"
@@ -83,6 +93,8 @@ object Routes {
     const val BACKUP = "backup"
     const val SETTINGS = "settings"
     const val PC_SYNC = "pc_sync"
+    const val ACCOUNT = "account"
+    const val TRACKING = "tracking"
     const val MANUAL_ADD = "manual"
     const val MEDIA_DETAIL = "media/{mediaId}"
     const val RECOMMENDATIONS = "recommendations"
@@ -104,39 +116,52 @@ private val bottomTabs = listOf(
     BottomTab(Routes.YOU, Icons.Rounded.BarChart, R.string.nav_you),
 )
 
+private fun isTab(route: String?) = bottomTabs.any { it.route == route }
+
 @Composable
 fun SeenlyRoot(container: AppContainer) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute in bottomTabs.map { it.route }
+    // The tab a page was opened from stays marked, and the bar stays on every page.
+    var openTab by rememberSaveable { mutableStateOf(Routes.HOME) }
+    LaunchedEffect(currentRoute) { if (isTab(currentRoute)) openTab = currentRoute!! }
+    val tabAgain = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val openTabPage = { route: String ->
+        when {
+            route != openTab -> {
+                openTab = route
+                navController.navigateToTab(route)
+            }
+            currentRoute != route -> navController.popBackStack(route, inclusive = false)
+            else -> tabAgain.tryEmit(Unit)
+        }
+    }
     val artwork = remember { ArtworkAtTop() }
     StatusBarIcons(light = LocalDarkTheme.current || artwork.screens > 0)
 
-    CompositionLocalProvider(LocalArtworkAtTop provides artwork) {
+    CompositionLocalProvider(LocalArtworkAtTop provides artwork, LocalTabAgain provides tabAgain) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                if (showBottomBar) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        bottomTabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = currentRoute == tab.route,
-                                onClick = { navController.navigateToTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
-                                    )
-                                },
-                                label = { Text(stringResource(tab.label)) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                ),
-                            )
-                        }
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    bottomTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = openTab == tab.route,
+                            onClick = { openTabPage(tab.route) },
+                            icon = {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(stringResource(tab.label)) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            ),
+                        )
                     }
                 }
             },
@@ -152,6 +177,23 @@ fun SeenlyRoot(container: AppContainer) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.HOME,
+                // Tabs change in place; a page opened from another slides in, and out again.
+                enterTransition = {
+                    if (isTab(targetState.destination.route)) {
+                        fadeIn(tween(200, delayMillis = 60))
+                    } else {
+                        slideIntoContainer(SlideDirection.Start, tween(260)) { it / 5 } + fadeIn(tween(200))
+                    }
+                },
+                exitTransition = { fadeOut(tween(120)) },
+                popEnterTransition = { fadeIn(tween(200)) },
+                popExitTransition = {
+                    if (isTab(initialState.destination.route)) {
+                        fadeOut(tween(120))
+                    } else {
+                        slideOutOfContainer(SlideDirection.End, tween(220)) { it / 5 } + fadeOut(tween(160))
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(edges)
@@ -161,9 +203,10 @@ fun SeenlyRoot(container: AppContainer) {
                     HomeScreen(
                         container = container,
                         onOpenMedia = { id -> navController.navigate(Routes.mediaDetail(id)) },
-                        onOpenDiscover = { navController.navigateToTab(Routes.DISCOVER) },
-                        onOpenLibrary = { navController.navigateToTab(Routes.LIBRARY) },
+                        onOpenDiscover = { openTabPage(Routes.DISCOVER) },
+                        onOpenLibrary = { openTabPage(Routes.LIBRARY) },
                         onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
+                        onOpenTracking = { navController.navigate(Routes.TRACKING) },
                     )
                 }
                 page(Routes.LIBRARY) {
@@ -171,7 +214,7 @@ fun SeenlyRoot(container: AppContainer) {
                         container = container,
                         onOpenMedia = { id -> navController.navigate(Routes.mediaDetail(id)) },
                         onAddManual = { navController.navigate(Routes.MANUAL_ADD) },
-                        onDiscover = { navController.navigateToTab(Routes.DISCOVER) },
+                        onDiscover = { openTabPage(Routes.DISCOVER) },
                     )
                 }
                 page(Routes.DISCOVER) {
@@ -189,6 +232,8 @@ fun SeenlyRoot(container: AppContainer) {
                         onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
                         onOpenGoals = { navController.navigate(Routes.GOALS) },
                         onOpenReviews = { navController.navigate(Routes.REVIEWS) },
+                        onOpenTracking = { navController.navigate(Routes.TRACKING) },
+                        onOpenAccount = { navController.navigate(Routes.ACCOUNT) },
                         onOpenPcSync = { navController.navigate(Routes.PC_SYNC) },
                         onOpenBackup = { navController.navigate(Routes.BACKUP) },
                         onOpenSettings = { navController.navigate(Routes.SETTINGS) },
@@ -203,6 +248,7 @@ fun SeenlyRoot(container: AppContainer) {
                         container = container,
                         mediaId = mediaId,
                         onBack = { navController.popBackStack() },
+                        onOpenMedia = { id -> navController.navigate(Routes.mediaDetail(id)) },
                     )
                 }
                 page(Routes.LISTS) {
@@ -247,10 +293,20 @@ fun SeenlyRoot(container: AppContainer) {
                         onBack = { navController.popBackStack() },
                     )
                 }
+                page(Routes.ACCOUNT) {
+                    AccountScreen(container = container, onBack = { navController.popBackStack() })
+                }
                 page(Routes.PC_SYNC) {
                     PcSyncScreen(
                         container = container,
                         onBack = { navController.popBackStack() },
+                    )
+                }
+                page(Routes.TRACKING) {
+                    TrackingScreen(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onOpenMedia = { id -> navController.navigate(Routes.mediaDetail(id)) },
                     )
                 }
                 page(Routes.SETTINGS) {

@@ -7,11 +7,13 @@
   * { box-sizing: border-box; margin: 0 }
   html, body { height: 100% }
   body { background: #0b090c; color: #f7f1f6; font: 14px/1.4 system-ui, sans-serif; display: flex; justify-content: center; align-items: center; gap: 24px; overflow: hidden }
-  #phone { position: relative; width: 375px; height: 812px; flex: none }
+  /* As large as the window allows, so the bar at the bottom is never cut off. */
+  #phone { position: relative; width: 375px; height: 812px; flex: none; zoom: var(--fit, 1) }
   canvas { width: 375px; height: 812px; display: block; background: #151216; touch-action: none; outline: none }
   #keys { position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none }
   aside { width: 210px; display: grid; gap: 12px }
   aside button { font: inherit; color: inherit; background: #322a36; border: 0; border-radius: 12px; padding: 12px; cursor: pointer }
+  aside select { font: inherit; color: inherit; background: #322a36; border: 0; border-radius: 12px; padding: 12px; width: 100% }
   aside p { color: #bbaebd }
   #note, #busy { position: absolute; left: 12px; right: 12px; padding: 10px 14px; border-radius: 12px; pointer-events: none; opacity: 0; transition: opacity .2s; white-space: pre-wrap; max-height: 60%; overflow: hidden }
   #note { top: 12px; background: #f7f1f6; color: #1d1620 }
@@ -22,7 +24,18 @@
 <div id="phone"><textarea id="keys" aria-label="Type here to type in the app" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><canvas width="375" height="812" aria-label="Seenly running in simulated Android"></canvas><div id="note" role="status"></div><div id="busy" role="status"></div></div>
 <aside>
   <button id="back">Back (Esc)</button>
+  <button id="font" aria-pressed="false">Large text: off</button>
+  <button id="offline" aria-pressed="false">Airplane mode: off</button>
   <button id="fresh">Start again with new test data</button>
+  <select id="video" aria-label="Pretend another app plays a video">
+    <option value="">Pretend a video plays…</option>
+    <option value="0">Firefox: Tougen Anki, episode 3</option>
+    <option value="1">VLC file: Blue Box S02E09</option>
+    <option value="2">Chrome: only 30% of Severance S2 E1</option>
+    <option value="3">Chrome: a name it cannot know</option>
+    <option value="4">Netflix app: the film Dune</option>
+    <option value="5">Chrome: a YouTube video</option>
+  </select>
   <p>Drag or use the wheel to scroll. Click a field, then type. The browser's Back button works too.</p>
   <p id="speed"></p>
 </aside>
@@ -37,6 +50,8 @@ async function flush() {
   while (queue.length) { const body = queue.join('\n'); queue = []; try { await fetch('/input', { method: 'POST', body }); } catch { break; } }
   sending = false;
 }
+// A phone that starts again has these off.
+const toggled = [];
 function send(...words) { queue.push([++seq, ...words].join(' ')); flush(); return seq; }
 
 function draw(bytes) {
@@ -60,7 +75,7 @@ async function listen() {
         while (have - at >= 5) {
           const size = new DataView(buf.buffer, at + 1).getUint32(0); if (have - at < 5 + size) break;
           const body = buf.subarray(at + 5, at + 5 + size), kind = buf[at];
-          if (kind === 1) draw(body); else { const t = new TextDecoder().decode(body); kind === 3 ? show($('#note'), t, 5000) : show($('#busy'), t); }
+          if (kind === 1) draw(body); else { const t = new TextDecoder().decode(body); if (kind !== 3 && t) toggled.forEach((off) => off()); kind === 3 ? show($('#note'), t, 5000) : show($('#busy'), t); }
           at += 5 + size;
         }
         buf.copyWithin(0, at, have); have -= at;
@@ -70,7 +85,9 @@ async function listen() {
     await new Promise((r) => setTimeout(r, 1000));
   }
 }
-const at = (e) => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left).toFixed(1), (e.clientY - r.top).toFixed(1), Math.round(e.timeStamp)]; };
+const fit = () => document.body.style.setProperty('--fit', Math.min(1, innerHeight / 812, innerWidth / 375));
+addEventListener('resize', fit); fit();
+const at = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * 375 / r.width).toFixed(1), ((e.clientY - r.top) * 812 / r.height).toFixed(1), Math.round(e.timeStamp)]; };
 let down = false;
 canvas.onpointerdown = (e) => { if (e.button) return; down = true; try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); keys.focus(); send('down', ...at(e)); };
 canvas.onpointermove = (e) => { if (down) send('move', ...at(e)); };
@@ -90,6 +107,10 @@ keys.addEventListener('input', (e) => { if (!e.isComposing) typed(); });
 keys.addEventListener('compositionend', typed);
 history.pushState(1, ''); addEventListener('popstate', () => { history.pushState(1, ''); back(); });
 $('#back').onclick = () => { back(); keys.focus(); };
+$('#video').onchange = (e) => { if (e.target.value) send('video', e.target.value); e.target.value = ''; keys.focus(); };
+const toggle = (id, name, on, off) => { toggled.push(() => { $(id).ariaPressed = false; $(id).textContent = `${name}: off`; }); $(id).onclick = () => { const now = $(id).ariaPressed !== 'true'; $(id).ariaPressed = now; $(id).textContent = `${name}: ${now ? 'on' : 'off'}`; send(id.slice(1), now ? on : off); }; };
+toggle('#font', 'Large text', 1.5, 1);
+toggle('#offline', 'Airplane mode', 1, 0);
 $('#fresh').onclick = () => fetch('/fresh', { method: 'POST' });
 keys.focus(); listen();
 </script>

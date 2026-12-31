@@ -3,7 +3,6 @@ package com.seenly.app.ui.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +17,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -67,6 +68,8 @@ import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingPosters
+import com.seenly.app.ui.components.PosterMinWidth
 import com.seenly.app.ui.components.MediaCard
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PillRow
@@ -79,6 +82,7 @@ import com.seenly.app.ui.components.mediaTypeLabel
 import com.seenly.app.ui.components.watchStatusLabel
 import com.seenly.app.ui.formatNumber
 import com.seenly.app.ui.formatRating
+import com.seenly.app.ui.navigation.OnTabAgain
 import com.seenly.app.ui.seenlyViewModel
 import kotlin.math.roundToInt
 
@@ -106,6 +110,9 @@ fun LibraryScreen(
     val openStatus = state.filter.statuses.singleOrNull()
     val filters = activeFilterCount(state.filter)
     val errorText = appErrorText(state.error)
+
+    val grid = rememberLazyGridState()
+    OnTabAgain { if (openStatus != null) viewModel.showStatus(null) else grid.animateScrollToItem(0) }
 
     BackHandler(enabled = searching || openStatus != null) {
         if (searching) {
@@ -182,9 +189,7 @@ fun LibraryScreen(
         }
 
         when {
-            state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            state.loading -> LoadingPosters(rows = 4, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             state.allEntries.isEmpty() -> EmptyState(
                 icon = Icons.Rounded.Explore,
                 title = stringResource(R.string.empty_library_title),
@@ -205,7 +210,8 @@ fun LibraryScreen(
                 onOpenStatus = viewModel::showStatus,
             )
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 104.dp),
+                state = grid,
+                columns = GridCells.Adaptive(minSize = PosterMinWidth),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -241,7 +247,9 @@ private fun StatusShelves(
     onOpenStatus: (WatchStatus) -> Unit,
 ) {
     val byStatus = remember(entries) { entries.groupBy { it.status } }
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+    val list = rememberLazyListState()
+    OnTabAgain { list.animateScrollToItem(0) }
+    LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
         shelfOrder.forEach { status ->
             val titles = byStatus[status].orEmpty()
             if (titles.isEmpty()) return@forEach
@@ -391,7 +399,7 @@ private fun FilterSheet(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp),
-            ) { Text(stringResource(R.string.filter_show, state.entries.size)) }
+            ) { Text(pluralStringResource(R.plurals.filter_show, state.entries.size, state.entries.size)) }
         }
     }
 }

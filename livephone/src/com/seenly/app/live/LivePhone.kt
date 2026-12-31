@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -68,7 +69,7 @@ internal const val SAMPLE_PICTURE = "sample:"
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = SeenlyApp::class, shadows = [AndroidStart::class])
+@Config(sdk = [34], application = LiveApp::class, shadows = [AndroidStart::class])
 class LivePhone {
 
     private val folder = File(System.getProperty("live.folder")!!)
@@ -78,6 +79,7 @@ class LivePhone {
     private val input = LinkedBlockingQueue<String>()
     private val unsent = AtomicInteger()
 
+    private lateinit var app: SeenlyApp
     private lateinit var controller: ActivityController<MainActivity>
     private var changed = true
     private val watched = mutableSetOf<View>()
@@ -95,7 +97,7 @@ class LivePhone {
         RuntimeEnvironment.setQualifiers("w375dp-h812dp-port-night-${(density * 160).toInt()}dpi")
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        val app = RuntimeEnvironment.getApplication() as SeenlyApp
+        app = RuntimeEnvironment.getApplication() as SeenlyApp
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         showSamplePictures(app)
         runBlocking { app.container.addSampleData() }
@@ -175,6 +177,9 @@ class LivePhone {
             "text" -> type(String(Base64.getDecoder().decode(part[2]), Charsets.UTF_8))
             "key" -> key(part[2])
             "back" -> back()
+            "video" -> PretendPlayer.start(app.container, part[2].toInt()) { say("note", it) }
+            "offline" -> (app as LiveApp).offline = part[2] == "1"
+            "font" -> { RuntimeEnvironment.setFontScale(part[2].toFloat()); startScreenAgain() }
             "full" -> { fullPicture = true; changed = true }
         }
     }
@@ -264,6 +269,13 @@ class LivePhone {
         else press(top, KeyEvent.KEYCODE_BACK)
     }
 
+    /** As on a phone when the language or text size changes; the screen keeps its place. */
+    private fun startScreenAgain() {
+        val place = Bundle()
+        controller.pause().stop().saveInstanceState(place).destroy()
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup(place)
+    }
+
     /** Small replacements for the parts of Android around the app. */
     private fun standInForAndroid() {
         val activity = controller.get()
@@ -275,18 +287,18 @@ class LivePhone {
         val locales = AppCompatDelegate.getApplicationLocales()
         val language = if (locales.isEmpty) "en" else locales[0]!!.language
         if (language != RuntimeEnvironment.getApplication().resources.configuration.locales[0].language) {
-            RuntimeEnvironment.setQualifiers("+$language")
-            // As on a phone, the screen starts again in the new language and keeps its place.
-            val place = Bundle()
-            controller.pause().stop().saveInstanceState(place).destroy()
-            controller = Robolectric.buildActivity(MainActivity::class.java).setup(place)
+            // The pretend phone stays in the same country, as a real one does.
+            RuntimeEnvironment.setQualifiers("+$language-rUS")
+            startScreenAgain()
             return
         }
         shadowOf(activity).nextStartedActivityForResult?.let { request ->
             shadowOf(activity).nextStartedActivity // The same request, listed a second time.
-            pickFile(activity, request.intent)
+            if (request.intent.action == Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS) giveAccess(request.intent) else pickFile(activity, request.intent)
         }
-        shadowOf(activity).nextStartedActivity?.let { say("note", "On a phone this opens ${it.dataString ?: it.action}") }
+        shadowOf(activity).nextStartedActivity?.let {
+            say("note", "On a phone this opens ${it.dataString ?: it.action}")
+        }
         val notifications = shadowOf(activity.getSystemService(NotificationManager::class.java)).allNotifications
         val fresh = notifications.filter(shownNotifications::add)
         if (System.nanoTime() - startedAt < 8_000_000_000) return // About the sample data.
@@ -294,6 +306,14 @@ class LivePhone {
             val text = listOf("android.title", "android.text").mapNotNull { shown.extras.getCharSequence(it) }
             say("note", "Notification: ${text.joinToString(". ")}")
         }
+    }
+
+    /** A phone shows its settings, where the user allows it. Here it is allowed at once. */
+    private fun giveAccess(asked: Intent) {
+        val service = asked.getStringExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME)
+        Settings.Secure.putString(app.contentResolver, "enabled_notification_listeners", service)
+        app.container.playbackMonitor.refreshAccess()
+        say("note", "On a phone this opens Android's settings. Here access is now given.")
     }
 
     /** A phone lets you choose a file; here a backup is always written to, and read from, one folder. */
@@ -319,7 +339,10 @@ class LivePhone {
         val samples = Interceptor { chain ->
             val name = chain.request.data.toString()
             if (name.startsWith(SAMPLE_PICTURE)) {
-                val file = File(System.getProperty("live.samples")!!, "${name.removePrefix(SAMPLE_PICTURE)}.png")
+                val art = name.removePrefix(SAMPLE_PICTURE)
+                val real = SampleArt.address(art)?.let { chain.withRequest(chain.request.newBuilder().data(it).build()).proceed() }
+                if (real is SuccessResult) return@Interceptor real
+                val file = File(System.getProperty("live.samples")!!, "${SampleArt.drawing(art)}.png")
                 SuccessResult(BitmapFactory.decodeFile(file.path).asImage(), chain.request, DataSource.MEMORY)
             } else {
                 chain.proceed()

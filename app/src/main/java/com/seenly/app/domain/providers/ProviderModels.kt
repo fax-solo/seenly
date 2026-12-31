@@ -35,14 +35,21 @@ data class ProviderMedia(
     val imdbRating: Double? = null,
     /** Rotten Tomatoes Tomatometer score 0..100. */
     val rottenTomatoesRating: Int? = null,
+    /** Rotten Tomatoes audience score 0..100. */
+    val rottenTomatoesAudience: Int? = null,
     /** MyAnimeList community score on a 0..10 scale. */
     val malRating: Double? = null,
     /** MyAnimeList id, used for episode-title enrichment. */
     val malId: Int? = null,
+    /** The same title in other catalogues, known when their results were put together. */
+    val sameAs: List<ProviderLink> = emptyList(),
 ) {
+    val link: ProviderLink get() = ProviderLink(provider, externalId)
+
     /** True when any external rating is known; drives `ratingsUpdatedAt`. */
     val hasExternalRating: Boolean
-        get() = imdbRating != null || malRating != null || rottenTomatoesRating != null
+        get() = imdbRating != null || malRating != null || rottenTomatoesRating != null ||
+            rottenTomatoesAudience != null
 }
 
 /** A secondary provider identity linked to the same local title. */
@@ -68,6 +75,8 @@ data class ProviderEpisode(
     val synopsis: String? = null,
     val runtimeMinutes: Int? = null,
     val airDate: LocalDate? = null,
+    /** [airDate] only counts one episode a week from the start; a source that knows replaces it. */
+    val airDateGuessed: Boolean = false,
     val stillUrl: String? = null,
 )
 
@@ -102,6 +111,7 @@ data class ProviderMediaDetails(
      * only contained that single season and a refresh expands the franchise.
      */
     val selectedSeasonNumber: Int? = null,
+    val extras: TitleExtras? = null,
 ) {
     /**
      * The season the user opened, when the provider groups several seasons into one
@@ -111,6 +121,30 @@ data class ProviderMediaDetails(
         get() = seasons.takeIf { all -> all.count { (it.season.number ?: 0) > 0 } > 1 }
             ?.firstOrNull { it.season.number != null && it.season.number == selectedSeasonNumber }
 }
+
+/** What only a visit to the title needs. Shown fresh, not stored in the library. */
+data class TitleExtras(
+    val cast: List<CastMember> = emptyList(),
+    val trailerUrl: String? = null,
+    val watch: WatchOptions? = null,
+    val related: List<ProviderMedia> = emptyList(),
+) {
+    /** Nothing about the title itself; [related] titles are shown apart. */
+    val isEmpty: Boolean get() = cast.isEmpty() && trailerUrl == null && watch == null
+    val fromTmdb: Boolean get() = !isEmpty || related.any { it.provider == ProviderId.TMDB }
+}
+
+data class CastMember(val name: String, val role: String? = null, val photoUrl: String? = null)
+
+/** Offers in one country. [link] opens the page they come from. */
+data class WatchOptions(
+    val country: String,
+    val link: String? = null,
+    val stream: List<StreamingService> = emptyList(),
+    val rentOrBuy: List<StreamingService> = emptyList(),
+)
+
+data class StreamingService(val name: String, val logoUrl: String? = null)
 
 data class Paged<T>(
     val items: List<T>,

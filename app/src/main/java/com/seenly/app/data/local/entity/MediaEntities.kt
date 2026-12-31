@@ -46,6 +46,7 @@ data class MediaEntity(
     val imdbId: String? = null,
     val imdbRating: Double? = null,
     val rottenTomatoesRating: Int? = null,
+    val rottenTomatoesAudience: Int? = null,
     val malRating: Double? = null,
     val ratingsUpdatedAt: Long? = null,
     val metadataSource: String? = null,

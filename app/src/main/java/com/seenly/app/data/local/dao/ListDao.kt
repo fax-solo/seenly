@@ -6,6 +6,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.seenly.app.core.database.EPISODES_TOTAL
+import com.seenly.app.core.database.EPISODES_WATCHED
 import com.seenly.app.data.local.entity.GoalEntity
 import com.seenly.app.data.local.entity.ListItemEntity
 import com.seenly.app.data.local.entity.MediaListEntity
@@ -70,10 +72,8 @@ interface ListDao {
     @Query(
         """
         SELECT m.*, p.status AS status,
-          (SELECT COUNT(DISTINCT w.episodeId) FROM watch_event w
-            WHERE w.mediaId = m.id AND w.episodeId IS NOT NULL
-              AND w.completedAt IS NOT NULL AND w.eventType = 'FIRST_WATCH') AS episodesWatched,
-          (SELECT COUNT(*) FROM episode e WHERE e.mediaId = m.id) AS episodesTotal,
+          $EPISODES_WATCHED AS episodesWatched,
+          $EPISODES_TOTAL AS episodesTotal,
           (SELECT MAX(COALESCE(w.completedAt, w.startedAt)) FROM watch_event w
             WHERE w.mediaId = m.id AND w.completedAt IS NOT NULL) AS lastActivityAt,
           (SELECT COUNT(*) FROM watch_event w
@@ -92,10 +92,8 @@ interface ListDao {
     @Query(
         """
         SELECT m.*, p.status AS status,
-          (SELECT COUNT(DISTINCT w.episodeId) FROM watch_event w
-            WHERE w.mediaId = m.id AND w.episodeId IS NOT NULL
-              AND w.completedAt IS NOT NULL AND w.eventType = 'FIRST_WATCH') AS episodesWatched,
-          (SELECT COUNT(*) FROM episode e WHERE e.mediaId = m.id) AS episodesTotal,
+          $EPISODES_WATCHED AS episodesWatched,
+          $EPISODES_TOTAL AS episodesTotal,
           (SELECT MAX(COALESCE(w.completedAt, w.startedAt)) FROM watch_event w
             WHERE w.mediaId = m.id AND w.completedAt IS NOT NULL) AS lastActivityAt,
           (SELECT COUNT(*) FROM watch_event w

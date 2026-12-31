@@ -9,3 +9,14 @@ build/
 .cxx
 .kotlin
 local.properties
+
+# Signing keys never belong here.
+*.jks
+*.keystore
+signing.properties
+tmdb.txt
+.dev.vars
+.wrangler/
+
+# Made by the release action.
+/dist/

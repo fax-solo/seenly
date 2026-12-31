@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -43,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +55,7 @@ import com.seenly.app.domain.model.SmartList
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingRows
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.RoundButton
 import com.seenly.app.ui.components.mediaListName
@@ -89,9 +90,7 @@ fun ListsScreen(
         }
 
         if (state.loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator()
-            }
+            LoadingRows()
         } else if (state.lists.isEmpty()) {
             EmptyState(
                 icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
@@ -219,7 +218,7 @@ private fun ListCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.list_items_count, list.itemCount),
+                    text = pluralStringResource(R.plurals.titles_count, list.itemCount, list.itemCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

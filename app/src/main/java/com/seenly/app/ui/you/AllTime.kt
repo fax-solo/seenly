@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,27 +51,19 @@ fun AllTime(snapshot: StatisticsSnapshot) {
         modifier = Modifier.padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row {
-            Figure(formatHoursShort(snapshot.estimatedMinutes), stringResource(R.string.stat_hours), Modifier.weight(1f))
-            Figure(
-                formatNumber(snapshot.completedEpisodes),
-                stringResource(R.string.stat_completed_episodes),
-                Modifier.weight(1f),
-            )
-            Figure(
-                formatNumber(snapshot.categoryDistribution.sumOf { it.count }),
-                stringResource(R.string.stat_completed_titles),
-                Modifier.weight(1f),
-            )
-        }
-        Row {
-            Figure(formatNumber(snapshot.currentStreak), stringResource(R.string.you_streak), Modifier.weight(1f))
-            Figure(formatNumber(snapshot.longestStreak), stringResource(R.string.you_longest_streak), Modifier.weight(1f))
-            Figure(
-                formatRating(snapshot.averageRating) ?: "–",
-                stringResource(R.string.you_average_rating),
-                Modifier.weight(1f),
-            )
+        val figures = listOf(
+            formatHoursShort(snapshot.estimatedMinutes) to R.string.stat_hours,
+            formatNumber(snapshot.completedEpisodes) to R.string.stat_completed_episodes,
+            formatNumber(snapshot.categoryDistribution.sumOf { it.count }) to R.string.stat_completed_titles,
+            formatNumber(snapshot.currentStreak) to R.string.you_streak,
+            formatNumber(snapshot.longestStreak) to R.string.you_longest_streak,
+            (formatRating(snapshot.averageRating) ?: "–") to R.string.you_average_rating,
+        )
+        // Large letters need wider columns, or words are cut.
+        figures.chunked(if (LocalDensity.current.fontScale > 1.25f) 2 else 3).forEach { row ->
+            Row {
+                row.forEach { (value, label) -> Figure(value, stringResource(label), Modifier.weight(1f)) }
+            }
         }
         if (snapshot.categoryDistribution.isNotEmpty()) {
             val parts = snapshot.categoryDistribution.map { "${formatNumber(it.count)} ${categoryLabel(it.category)}" }
@@ -82,7 +75,11 @@ fun AllTime(snapshot: StatisticsSnapshot) {
         }
         if (snapshot.viewingsWithUnknownRuntime > 0) {
             Text(
-                text = stringResource(R.string.stats_unknown_runtime, snapshot.viewingsWithUnknownRuntime),
+                text = pluralStringResource(
+                    R.plurals.stats_unknown_runtime,
+                    snapshot.viewingsWithUnknownRuntime,
+                    snapshot.viewingsWithUnknownRuntime,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

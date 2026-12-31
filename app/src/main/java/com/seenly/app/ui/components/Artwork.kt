@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,23 +48,35 @@ fun ArtworkBehindStatusBar(visible: Boolean) {
 
 /** A title's picture filling the box behind text, shaded so light text stays readable on it. */
 @Composable
-fun BoxScope.ArtworkBackdrop(url: String?) {
+fun BoxScope.ArtworkBackdrop(
+    url: String?,
+    otherwise: List<String?> = emptyList(),
+    /** Only its colours, for a picture that is shown sharp in front of it. */
+    blurred: Boolean = false,
+    /** Where on the way down the text begins. */
+    textFrom: Float = 0.72f,
+) {
     PosterImage(
         url = url,
+        otherwise = otherwise,
         contentDescription = null,
+        large = true,
         // Posters keep their subject in the upper part.
         alignment = BiasAlignment(0f, -0.5f),
-        modifier = Modifier.matchParentSize(),
+        modifier = Modifier
+            .matchParentSize()
+            .then(if (blurred) Modifier.blur(24.dp) else Modifier),
     )
+    val scale = textFrom / 0.72f
     Box(
         Modifier
             .matchParentSize()
             .background(
                 Brush.verticalGradient(
                     0f to ArtworkShade.copy(alpha = 0.55f),
-                    0.26f to ArtworkShade.copy(alpha = 0.05f),
-                    0.42f to ArtworkShade.copy(alpha = 0.15f),
-                    0.72f to ArtworkShade.copy(alpha = 0.82f),
+                    0.26f * scale to ArtworkShade.copy(alpha = 0.05f),
+                    0.42f * scale to ArtworkShade.copy(alpha = 0.15f),
+                    textFrom to ArtworkShade.copy(alpha = 0.82f),
                     0.92f to ArtworkShade,
                 ),
             ),

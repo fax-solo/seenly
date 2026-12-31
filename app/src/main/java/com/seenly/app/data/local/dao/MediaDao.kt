@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.seenly.app.core.database.EPISODES_TOTAL
+import com.seenly.app.core.database.EPISODES_WATCHED
 import com.seenly.app.data.local.entity.GenreEntity
 import com.seenly.app.data.local.entity.MediaEntity
 import com.seenly.app.data.local.entity.MediaGenreCrossRef
@@ -44,16 +46,18 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE title = :title COLLATE NOCASE AND type IN (:types) ORDER BY type = :first DESC LIMIT 1")
     suspend fun findByTitleAndTypes(title: String, types: List<String>, first: String): MediaEntity?
 
+    /** Not a change made by the user, so it does not count as one. */
+    @Query("UPDATE media SET rottenTomatoesRating = :critics, rottenTomatoesAudience = :audience, ratingsUpdatedAt = :now WHERE id = :id")
+    suspend fun setTomatoes(id: Long, critics: Int?, audience: Int?, now: Long)
+
     @Query("UPDATE media SET lastModifiedAt = :now WHERE id = :id")
     suspend fun touch(id: Long, now: Long)
 
     @Query(
         """
         SELECT m.*, p.status AS status,
-          (SELECT COUNT(DISTINCT w.episodeId) FROM watch_event w
-            WHERE w.mediaId = m.id AND w.episodeId IS NOT NULL
-              AND w.completedAt IS NOT NULL AND w.eventType = 'FIRST_WATCH') AS episodesWatched,
-          (SELECT COUNT(*) FROM episode e WHERE e.mediaId = m.id) AS episodesTotal,
+          $EPISODES_WATCHED AS episodesWatched,
+          $EPISODES_TOTAL AS episodesTotal,
           (SELECT MAX(COALESCE(w.completedAt, w.startedAt)) FROM watch_event w
             WHERE w.mediaId = m.id AND w.completedAt IS NOT NULL) AS lastActivityAt,
           (SELECT COUNT(*) FROM watch_event w
@@ -70,10 +74,8 @@ interface MediaDao {
     @Query(
         """
         SELECT m.*, p.status AS status,
-          (SELECT COUNT(DISTINCT w.episodeId) FROM watch_event w
-            WHERE w.mediaId = m.id AND w.episodeId IS NOT NULL
-              AND w.completedAt IS NOT NULL AND w.eventType = 'FIRST_WATCH') AS episodesWatched,
-          (SELECT COUNT(*) FROM episode e WHERE e.mediaId = m.id) AS episodesTotal,
+          $EPISODES_WATCHED AS episodesWatched,
+          $EPISODES_TOTAL AS episodesTotal,
           (SELECT MAX(COALESCE(w.completedAt, w.startedAt)) FROM watch_event w
             WHERE w.mediaId = m.id AND w.completedAt IS NOT NULL) AS lastActivityAt,
           (SELECT COUNT(*) FROM watch_event w
@@ -83,6 +85,7 @@ interface MediaDao {
         FROM media m
         LEFT JOIN progress p ON p.mediaId = m.id
         WHERE m.releaseDate IS NOT NULL AND m.releaseDate >= :fromDate
+          AND m.releaseDate NOT LIKE '%-01-01'
           AND (p.status IS NULL OR p.status != 'DROPPED')
         ORDER BY m.releaseDate
         LIMIT :limit
@@ -191,4 +194,7 @@ interface MediaDao {
 
     @Query("DELETE FROM provider_id")
     suspend fun deleteAllProviderIds()
+
+    @Query("SELECT id FROM media WHERE metadataSource = :source AND metadataUpdatedAt < :before ORDER BY metadataUpdatedAt LIMIT :limit")
+    suspend fun notUpdatedSince(source: String, before: Long, limit: Int): List<Long>
 }

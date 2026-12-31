@@ -2,7 +2,6 @@ package com.seenly.app.ui.goals
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +55,7 @@ import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.ConfirmDialog
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingRows
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.ProgressLine
 import com.seenly.app.ui.components.RoundButton
@@ -93,9 +92,7 @@ fun GoalsScreen(
         }
 
         when {
-            state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            state.loading -> LoadingRows()
             state.goals.isEmpty() -> EmptyState(
                 icon = Icons.Rounded.EmojiEvents,
                 title = stringResource(R.string.goals_empty_title),

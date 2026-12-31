@@ -2,6 +2,9 @@
 
 30 December 2026
 
+> The web app is paused. Since 31 December the extension works by itself and no longer reports to
+> the app; see the README. The rest describes how the two worked together.
+
 ## Can watching be tracked automatically?
 
 Yes. A browser extension sees the video that is playing, works out the title and

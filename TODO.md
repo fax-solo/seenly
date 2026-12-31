@@ -14,7 +14,7 @@ environment limitations rather than unfinished code.
 - [x] Application ID `com.seenly.app`; debug suffix `.debug`
 - [x] Debug build and lint configuration
 - [x] AAB language splits disabled so offline in-app locale switching is reliable
-- [x] Release build intentionally unsigned; no debug-signed release artifact
+- [x] Release build signed with a key kept outside the repository
 - [x] Room schema export enabled
 
 ## 2. Product and design
@@ -24,7 +24,7 @@ environment limitations rather than unfinished code.
 - [x] Edge-to-edge system bars and dynamic bar appearance
 - [x] Shared components: cards, posters, rating stars, status pills, empty/error
       states, dialogs, date picker, section headers
-- [x] Full English and Arabic resources (423 keys each, placeholder parity)
+- [x] Full English and Arabic resources (526 keys each, placeholder parity)
 - [x] RTL support, auto-mirrored directional icons, persisted in-app language
 - [x] Locale-aware dates, numbers, calendar labels, and notification content
 - [x] No hardcoded user-facing UI strings
@@ -36,14 +36,18 @@ environment limitations rather than unfinished code.
 - [x] Append-only watch events with derived progress
 - [x] Unique provider `(provider, externalId)` links
 - [x] Unique title/type lookup; exact-title linking only
-- [x] Room schema v2 with explicit 1→2 migration (external ratings)
-- [x] Schema exports committed to `app/schemas` (v1 and v2)
+- [x] Room schema v4 with explicit 1→2 (external ratings), 2→3 (tracking) and 3→4 (account) migrations
+- [x] Schema exports in `app/schemas` (v1 to v4)
 - [x] Non-destructive database builder; no destructive fallback
 - [x] Repositories: library, watch, lists, goals, statistics, catalog, settings,
       backup
 - [x] Built-in Favorites list and computed Plan to Watch list
 - [x] DataStore-backed settings, including deck dismissals
-- [x] Provider adapters: AniList, Cinemeta (IMDb), TVmaze, Jikan fallback
+- [x] Provider adapters: AniList, TMDB (with an account), Cinemeta (IMDb), TVmaze, Jikan fallback
+- [x] Cast, trailer and where to watch on the title page and the preview
+- [x] TMDB checked with real data (2026-12-31)
+- [x] TMDB key on the online server, as a secret
+- [x] TMDB logo shown under About
 - [x] Coil 3 image cache
 - [x] WorkManager notification scheduling
 - [x] Single kept `AppContainer` for manual dependency injection
@@ -93,11 +97,15 @@ environment limitations rather than unfinished code.
 
 ## 6. Privacy, security, and manifest
 
-- [x] App manifest declares only `INTERNET` and `POST_NOTIFICATIONS`
+- [x] App manifest requests only `INTERNET` and `POST_NOTIFICATIONS`
+- [x] Tracking service needs the user's notification access and reads no notifications
 - [x] Runtime notification permission flow
 - [x] HTTPS-only network security config; cleartext HTTP blocked
 - [x] Automatic backup and device-transfer rules exclude all app data
-- [x] No backend, accounts, ads, analytics, crash reporting, or cloud sync
+- [x] No ads, analytics, or crash reporting
+- [x] Optional account: the password never leaves the phone, and the server is ours (`server/`)
+- [x] Account server online on Cloudflare (2026-12-31)
+- [ ] An APK built with the server address, and accounts tried on a real phone
 - [x] No network logging interceptor or raw exception exposure
 - [x] Backup excludes settings, credentials, and caches
 - [x] Backup size limit and complete validation before writes
@@ -114,7 +122,7 @@ environment limitations rather than unfinished code.
 - [x] Backup export/merge/replace/invalid-file tests
 - [x] Room integrity tests: version, FKs, unique provider pairs, case-insensitive
       title lookup
-- [x] Automated Room 1→2 migration test against the exported schema
+- [x] Automated Room 1→2, 2→3 and 3→4 migration tests against the exported schemas
 - [x] Episode-row watched mapping and series-completion notice tests
 - [x] Watch repository idempotence/history/reset and bulk-completion tests
 - [x] Library repository manual-entry/personal-data/cascade tests
@@ -122,31 +130,35 @@ environment limitations rather than unfinished code.
 - [x] Provider import refresh/idempotence/personal-data tests
 - [x] AniList, Cinemeta, and TVmaze mapper tests with fixtures (including
       franchise season grouping)
-- [x] Rotten Tomatoes public-page parser tests
+- [x] Rotten Tomatoes tests: right page, wrong page, audience only, refused
 - [x] DataStore settings persistence tests (including deck dismissals and the
       completion-notification toggle)
-- [x] Full suite: 134 tests, 0 failures
+- [x] Account: merge rules, two pretend phones, and the server (21 tests of its own)
+- [x] Title page and offline Discover on the real screens (`TitlePageTest`)
+- [x] Full suite: 218 tests, 0 failures
 
 ## 8. Verification and delivery
 
 - [x] `:app:compileDebugKotlin`
-- [x] `:app:testDebugUnitTest` (134 tests)
+- [x] `:app:testDebugUnitTest` (234 tests)
 - [x] `:app:lintDebug` (no errors; advisory warnings only)
 - [x] `:app:assembleDebug`
 - [x] Debug APK at `app/build/outputs/apk/debug/app-debug.apk`
-- [x] String/resource audit: 423/423 keys, placeholder parity, no unused
+- [x] String/resource audit: 531/531 keys, placeholder parity, no unused
       string resources
 - [x] Permission and merged-manifest audit
 - [x] Dependency audit: no analytics, ads, Firebase, Play Services, or backend SDKs
 - [x] Offline behavior audited: local data/screens do not require a provider
 - [x] README with architecture, setup, privacy, providers, backup, tests,
       installation, and limitations
-- [x] GitHub Actions CI: tests, lint, debug APK artifact, and tagged GitHub
-      Releases with APK + SHA256SUMS
+- [x] GitHub Actions: tests, lint and builds; a new version on `main` is tagged and released
+      with a signed APK + SHA256SUMS
+- [ ] Signing secrets added on GitHub (README, Releases)
 
 ## 9. Environment caveats
 
 - [x] On-device installation and launch (Samsung SM-A055F)
+- [ ] Tracking on a real phone: Firefox, Chrome, VLC and a streaming app
 - [ ] Exhaustive manual smoke test of notifications, SAF, RTL, image loading, and
       WorkManager scheduling
 - [ ] Instrumented Compose UI workflow tests (Robolectric repository/workflow

@@ -3,6 +3,10 @@ package com.seenly.app.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import java.text.NumberFormat
+import android.icu.text.RelativeDateTimeFormatter
+import android.icu.text.RelativeDateTimeFormatter.AbsoluteUnit
+import android.icu.text.RelativeDateTimeFormatter.Direction
+import android.icu.text.RelativeDateTimeFormatter.RelativeUnit
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -23,6 +27,10 @@ fun appLocale(): Locale = LocalConfiguration.current.locales[0]
 @Composable
 fun LocalDate.formatMedium(): String =
     format(dateFormat(FormatStyle.MEDIUM, appLocale()))
+
+/** Catalogues that know only the year are stored as January 1, so that day is never shown. */
+@Composable
+fun LocalDate.formatRelease(): String = if (dayOfYear == 1) formatYear(year) else formatMedium()
 
 @Composable
 fun LocalDate.formatShort(): String =
@@ -46,7 +54,7 @@ fun YearMonth.formatMonthYear(): String {
 fun formatRating(value: Double?): String? {
     if (value == null) return null
     return if (value % 1.0 == 0.0) {
-        value.toInt().toString()
+        formatNumber(value.toInt())
     } else {
         String.format(appLocale(), "%.1f", value)
     }
@@ -75,3 +83,16 @@ fun formatNumber(value: Long): String =
 @Composable
 fun LocalDate.weekdayNameShort(): String =
     dayOfWeek.getDisplayName(TextStyle.SHORT, appLocale())
+
+/** "5 minutes ago", in the language of the app rather than that of the phone. */
+@Composable
+fun formatAgo(at: Long, now: Long = System.currentTimeMillis()): String {
+    val format = RelativeDateTimeFormatter.getInstance(appLocale())
+    val minutes = (now - at) / 60_000
+    return when {
+        minutes < 1 -> format.format(Direction.PLAIN, AbsoluteUnit.NOW)
+        minutes < 60 -> format.format(minutes.toDouble(), Direction.LAST, RelativeUnit.MINUTES)
+        minutes < 24 * 60 -> format.format((minutes / 60).toDouble(), Direction.LAST, RelativeUnit.HOURS)
+        else -> format.format((minutes / (24 * 60)).toDouble(), Direction.LAST, RelativeUnit.DAYS)
+    }
+}

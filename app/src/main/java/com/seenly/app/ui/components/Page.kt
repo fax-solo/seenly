@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -182,7 +184,8 @@ fun ChoicePill(
 }
 
 @Composable
-fun PillRow(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) = LazyRow(
+fun PillRow(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) = LazyRow(
+    state = state,
     modifier = modifier,
     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),

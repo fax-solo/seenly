@@ -1,0 +1,21 @@
+# Online since 2026-12-31. Upload changes with: npx wrangler deploy
+name = "seenly"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+# Nobody can sign up beyond this many accounts, so strangers cannot use up the free plan.
+MAX_ACCOUNTS = "25"
+
+# The TMDB key is a secret, set with: npx wrangler secret put TMDB_TOKEN
+
+# No record of who asked for what.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "seenly"
+database_id = "1bb9a38f-1860-4227-afb0-a1c309167fd9"

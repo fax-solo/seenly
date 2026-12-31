@@ -18,6 +18,7 @@ import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.UpcomingEpisode
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.model.nextToWatch
+import com.seenly.app.domain.model.withoutSpecials
 import com.seenly.app.domain.repository.StatisticsRepository
 import com.seenly.app.domain.statistics.CompletedViewing
 import com.seenly.app.domain.statistics.GoalProgressCalculator
@@ -114,7 +115,8 @@ class StatisticsRepositoryImpl(
         }
             .map { entries ->
                 entries.map { entry ->
-                    val episodes = episodeDao.orderedForMedia(entry.media.id)
+                    val specials = seasonDao.listForMedia(entry.media.id).filter { (it.number ?: 0) == 0 }.map { it.id }.toSet()
+                    val episodes = episodeDao.orderedForMedia(entry.media.id).withoutSpecials { it.seasonId in specials }
                     val watched = eventDao.watchedEpisodeIds(entry.media.id).toSet()
                     val today = clock.today()
                     val next = nextToWatch(

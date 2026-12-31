@@ -36,9 +36,9 @@ class DatabaseIntegrityTest {
     }
 
     @Test
-    fun `database starts at schema version two and enforces foreign keys`() {
+    fun `database starts at schema version five and enforces foreign keys`() {
         runBlocking {
-            assertEquals(2, db.openHelper.readableDatabase.version)
+            assertEquals(5, db.openHelper.readableDatabase.version)
 
             assertThrows(SQLiteConstraintException::class.java) {
                 runBlocking {

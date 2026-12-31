@@ -9,6 +9,7 @@ import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.AppJson
 import com.seenly.app.core.common.Outcome
 import com.seenly.app.core.database.SeenlyDatabase
+import com.seenly.app.core.database.takeSpecialsOutOfTotals
 import com.seenly.app.core.time.IsoDates.toLocalDateOrNull
 import com.seenly.app.data.local.entity.EpisodeEntity
 import com.seenly.app.data.local.entity.GoalEntity
@@ -60,6 +61,7 @@ class BackupRepositoryImpl(
     private val eventDao = db.watchEventDao()
     private val listDao = db.listDao()
     private val goalDao = db.goalDao()
+    private val playbackDao = db.playbackDao()
 
     override suspend fun export(uri: Uri): Outcome<BackupSummary> = withContext(dispatchers.io) {
         try {
@@ -108,7 +110,9 @@ class BackupRepositoryImpl(
 
             try {
                 val summary = db.withTransaction {
-                    if (mode == ImportMode.REPLACE) replaceAll(file) else merge(file)
+                    val summary = if (mode == ImportMode.REPLACE) replaceAll(file) else merge(file)
+                    db.openHelper.writableDatabase.takeSpecialsOutOfTotals()
+                    summary
                 }
                 Outcome.Success(summary)
             } catch (cancellation: CancellationException) {
@@ -135,6 +139,7 @@ class BackupRepositoryImpl(
         lists = listDao.getAllLists().map { it.toBackup() },
         listItems = listDao.getAllItems().map { it.toBackup() },
         goals = goalDao.getAll().map { it.toBackup() },
+        learnedNames = playbackDao.allAliases().map { it.toBackup() },
     )
 
     private suspend fun readBackup(uri: Uri): BackupFile {
@@ -173,6 +178,7 @@ class BackupRepositoryImpl(
         mediaDao.deleteAllGenres()
         mediaDao.deleteAllMedia()
         mediaDao.clearCache()
+        playbackDao.deleteAllAliases()
 
         file.genres.forEach { genre ->
             mediaDao.insertGenre(GenreEntity(id = genre.id, name = genre.name))
@@ -224,6 +230,7 @@ class BackupRepositoryImpl(
         file.goals.forEach { goal ->
             goalDao.insert(goal.toEntity().copy(id = goal.id))
         }
+        file.learnedNames.forEach { playbackDao.saveAlias(it.toEntity(it.mediaId)) }
 
         return BackupSummary(
             mediaCount = file.media.size,
@@ -334,6 +341,14 @@ class BackupRepositoryImpl(
             goalsAdded++
         }
 
+        for (learned in file.learnedNames) {
+            // What this phone knows wins, unless only the backup's was the user's own answer.
+            val known = playbackDao.alias(learned.name)
+            if (known != null && (known.confirmed || !learned.confirmed)) continue
+            val mediaId = learned.mediaId?.let { mediaMap[it] ?: continue }
+            playbackDao.saveAlias(learned.toEntity(mediaId))
+        }
+
         return BackupSummary(
             mediaCount = titles.mediaAdded,
             episodeCount = titles.episodesAdded,
@@ -364,7 +379,8 @@ class BackupRepositoryImpl(
         }
     }
 
-    private suspend fun addTitles(file: BackupFile, now: Long): MergedTitles {
+    /** [known]: titles of [file] that are already matched to one here. Call it in a transaction. */
+    internal suspend fun addTitles(file: BackupFile, now: Long, known: Map<Long, Long> = emptyMap()): MergedTitles {
         val localProviderPairs = mutableMapOf<Pair<String, String>, Long>()
         mediaDao.getAllProviderIds().forEach { link ->
             localProviderPairs[link.provider to link.externalId] = link.mediaId
@@ -379,15 +395,16 @@ class BackupRepositoryImpl(
             val titleTarget = if (providerTarget == null) {
                 mediaDao.findByTitleAndType(media.title, media.type)
                     ?.takeIf { local ->
-                        val localDate = local.releaseDate.toLocalDateOrNull()
-                        val incomingDate = media.releaseDate.toLocalDateOrNull()
+                        // Years only: one side may know just that.
+                        val localDate = local.releaseDate.toLocalDateOrNull()?.year
+                        val incomingDate = media.releaseDate.toLocalDateOrNull()?.year
                         localDate == null || incomingDate == null || localDate == incomingDate
                     }
                     ?.id
             } else {
                 null
             }
-            val target = providerTarget ?: titleTarget
+            val target = known[media.id] ?: providerTarget ?: titleTarget
             if (target != null) {
                 mediaMap[media.id] = target
             } else {
@@ -435,6 +452,7 @@ class BackupRepositoryImpl(
         for (season in file.seasons) {
             val mediaId = mediaMap[season.mediaId] ?: continue
             val existing = season.number?.let { seasonDao.findByNumber(mediaId, it) }
+                ?: if (season.number == null) seasonDao.findSpecials(mediaId) else null
             val id = if (existing != null) {
                 existing.id
             } else {
@@ -455,6 +473,7 @@ class BackupRepositoryImpl(
             val mediaId = mediaMap[episode.mediaId] ?: continue
             val seasonId = seasonMap[episode.seasonId] ?: continue
             val existing = episode.number?.let { episodeDao.findBySeasonAndNumber(seasonId, it) }
+                ?: if (episode.number == null) episodeDao.findUnnumbered(seasonId, episode.title) else null
             val id = if (existing != null) {
                 existing.id
             } else {

@@ -1,14 +1,13 @@
-/** Joins playback with the page description, queues it and hands it to the local app. */
-const api = globalThis.browser ?? globalThis.chrome;
-const SERVER = 'http://127.0.0.1:4747';
-const MAX_QUEUE = 3000;
+/** Joins playback with the page description and keeps the result, all inside this browser. */
+import { current, emptyState, ignore, label, record, removeSeen, stopIgnoring } from './tracker.js';
 
+const api = globalThis.browser ?? globalThis.chrome;
 const cleanHost = (host) => host.toLowerCase().replace(/^www\./, '');
-const settings = () => api.storage.local.get({ paused: false, ignored: [], queue: [] });
 
 /** Storage reads and writes happen one after another so no report is lost. */
 let chain = Promise.resolve();
 const serial = (work) => { const run = chain.then(work, work); chain = run.catch(() => {}); return run; };
+const load = () => api.storage.local.get(emptyState());
 
 async function describe(message, sender) {
   const key = `meta:${message.instance}`;
@@ -29,61 +28,52 @@ async function describe(message, sender) {
 
 async function onBeat(message, sender) {
   const page = await describe(message, sender);
-  const { paused, ignored } = await settings();
   const host = cleanHost(page.host);
-  if (!host || paused || ignored.includes(host)) return;
-  const { type, stale, frameTitle, ...beat } = message;
-  await serial(async () => {
-    const { queue } = await api.storage.local.get({ queue: [] });
-    queue.push({ ...beat, host, path: page.path, candidates: page.candidates, tabId: sender.tab.id });
-    await api.storage.local.set({ queue: queue.slice(-MAX_QUEUE) });
-  });
-  await flush();
+  const { paused, sites } = await api.storage.local.get({ paused: false, sites: [] });
+  if (!host || paused || sites.includes(host)) return;
+  const video = await store({ ...message, host, path: page.path, candidates: page.candidates });
+  show(video, sender.tab.id);
 }
 
-let flushing = null;
-const flush = () => (flushing ??= drain().finally(() => { flushing = null; }));
-async function drain() {
-  for (;;) {
-    const { queue } = await api.storage.local.get({ queue: [] });
-    if (!queue.length) return;
-    const { tabId, tries = 0, ...beat } = queue[0];
-    let response;
-    try {
-      response = await fetch(`${SERVER}/api/scrobble`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(beat) });
-    } catch { return badge('!', '#ba1a1a', 'Seenly app is not running. Your playback is saved and will be sent later.'); }
-    // Drop what the app refuses; keep retrying what it could not handle right now.
-    const done = response.ok || (response.status >= 400 && response.status < 500) || tries >= 10;
-    await serial(async () => {
-      const { queue: latest } = await api.storage.local.get({ queue: [] });
-      const index = latest.findIndex((item) => item.id === beat.id);
-      if (index >= 0) { if (done) latest.splice(index, 1); else latest[index].tries = tries + 1; }
-      await api.storage.local.set({ queue: latest });
-    });
-    if (!done) return;
-    if (response.ok) show((await response.json()).playback, tabId);
+const store = (beat) => serial(async () => {
+  const before = await load();
+  const { state, video } = record(before, beat);
+  if (state !== before) await api.storage.local.set(state);
+  return video;
+});
+
+function show(video, tabId) {
+  let [text, color, title] = ['', '#63576a', 'Seenly'];
+  if (video?.finishedAt) [text, color, title] = ['✓', '#1c7a4c', `${label(video)}: seen`];
+  else if (video) {
+    const { share } = current({ videos: { video } }, video.lastAt);
+    [text, color, title] = [`${Math.round(share * 100)}%`, '#b8310f', `${label(video)}: tracking`];
   }
+  Promise.allSettled([api.action.setBadgeText({ text, tabId }), api.action.setBadgeBackgroundColor({ color, tabId }), api.action.setTitle({ title, tabId })]);
 }
 
-function badge(text, color, title, tabId) {
-  const scope = tabId ? { tabId } : {};
-  Promise.allSettled([api.action.setBadgeText({ text, ...scope }), api.action.setBadgeBackgroundColor({ color, ...scope }), api.action.setTitle({ title, ...scope })]);
-}
-function show(playback, tabId) {
-  badge('', '#63576a', 'Seenly');
-  if (!playback) return;
-  const name = playback.mediaTitle ? `${playback.mediaTitle}${playback.matchedEpisode ? ` E${playback.matchedEpisode}` : ''}` : playback.title;
-  if (playback.completedAt) badge('✓', '#1c7a4c', `${name}: seen`, tabId);
-  else if (playback.state === 'matched') badge(`${Math.round(playback.coverage * 100)}%`, '#b8310f', `${name}: tracking`, tabId);
-  else if (playback.state === 'review') badge('?', '#b8310f', 'Seenly is not sure what this is. Open the app to choose.', tabId);
-  else badge('', '#63576a', 'Counting time only', tabId);
-}
+/** What the popup asks for. It never writes the lists itself, so it cannot undo a report. */
+const CHANGES = {
+  remove: (state, { id }) => removeSeen(state, id),
+  ignore: (state, { title }) => ignore(state, title),
+  notice: (state, { name }) => stopIgnoring(state, name),
+};
 
 api.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message?.type === 'beat' && sender.tab) { onBeat(message, sender).then(() => reply(true), () => reply(false)); return true; }
-  if (message?.type === 'flush') { flush().then(() => reply(true), () => reply(false)); return true; }
-  return false;
+  const work = message?.type === 'beat' && sender.tab ? () => onBeat(message, sender)
+    : message?.type === 'change' && sender.url?.startsWith(api.runtime.getURL('')) && Object.hasOwn(CHANGES, message.change)
+      ? () => serial(async () => api.storage.local.set(CHANGES[message.change](await load(), message))) : null;
+  if (!work) return false;
+  work().then(() => reply(true), () => reply(false));
+  return true;
 });
-api.runtime.onInstalled.addListener(() => api.alarms.create('flush', { periodInMinutes: 1 }));
-api.runtime.onStartup.addListener(() => api.alarms.create('flush', { periodInMinutes: 1 }));
-api.alarms.onAlarm.addListener(() => { flush(); });
+
+/** Up to 0.2 this kept reports for a program on the PC, and "ignored" was the list of sites. */
+api.runtime.onInstalled.addListener(() => serial(async () => {
+  const { queue, ignored, sites } = await api.storage.local.get({ queue: null, ignored: [], sites: [] });
+  const hosts = ignored.filter((item) => typeof item === 'string');
+  if (hosts.length) await api.storage.local.set({ sites: [...new Set([...sites, ...hosts])], ignored: ignored.filter((item) => typeof item !== 'string') });
+  if (!queue) return;
+  await api.storage.local.set(queue.reduce((state, beat) => record(state, { ...beat, playing: false }).state, await load()));
+  await api.storage.local.remove('queue');
+}));

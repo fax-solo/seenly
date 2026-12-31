@@ -12,6 +12,7 @@ import com.seenly.app.data.local.entity.MediaListEntity
 import com.seenly.app.data.local.entity.ProgressEntity
 import com.seenly.app.data.local.entity.ProviderIdEntity
 import com.seenly.app.data.local.entity.SeasonEntity
+import com.seenly.app.data.local.entity.TitleAliasEntity
 import com.seenly.app.data.local.entity.WatchEventEntity
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -39,6 +40,8 @@ data class BackupFile(
     val lists: List<BackupList> = emptyList(),
     val listItems: List<BackupListItem> = emptyList(),
     val goals: List<BackupGoal> = emptyList(),
+    /** Names Tracking learned. Optional, so version 2 readers without it still accept the file. */
+    val learnedNames: List<BackupLearnedName> = emptyList(),
 ) {
     companion object {
         const val CURRENT_BACKUP_VERSION = 2
@@ -68,6 +71,7 @@ data class BackupMedia(
     val imdbId: String? = null,
     val imdbRating: Double? = null,
     val rottenTomatoesRating: Int? = null,
+    val rottenTomatoesAudience: Int? = null,
     val malRating: Double? = null,
     val ratingsUpdatedAt: Long? = null,
     val metadataSource: String? = null,
@@ -181,7 +185,21 @@ data class BackupGoal(
     val createdAt: Long = 0,
 )
 
+@Serializable
+data class BackupLearnedName(
+    val name: String,
+    val shown: String,
+    /** Null: the user said this is not a series or film. */
+    val mediaId: Long? = null,
+    val seasonNumber: Int? = null,
+    val confirmed: Boolean = false,
+)
+
 // --- Entity mapping ---
+
+internal fun TitleAliasEntity.toBackup() = BackupLearnedName(name, shown, mediaId, seasonNumber, confirmed)
+
+internal fun BackupLearnedName.toEntity(mediaId: Long?) = TitleAliasEntity(name, shown, mediaId, seasonNumber, confirmed)
 
 internal fun MediaEntity.toBackup(): BackupMedia = BackupMedia(
     id = id,
@@ -205,6 +223,7 @@ internal fun MediaEntity.toBackup(): BackupMedia = BackupMedia(
     imdbId = imdbId,
     imdbRating = imdbRating,
     rottenTomatoesRating = rottenTomatoesRating,
+    rottenTomatoesAudience = rottenTomatoesAudience,
     malRating = malRating,
     ratingsUpdatedAt = ratingsUpdatedAt,
     metadataSource = metadataSource,
@@ -242,6 +261,7 @@ internal fun BackupMedia.toEntity(now: Long): MediaEntity = MediaEntity(
     imdbId = imdbId,
     imdbRating = imdbRating,
     rottenTomatoesRating = rottenTomatoesRating,
+    rottenTomatoesAudience = rottenTomatoesAudience,
     malRating = malRating,
     ratingsUpdatedAt = ratingsUpdatedAt,
     metadataSource = metadataSource,
@@ -434,7 +454,8 @@ internal object BackupValidator {
             file.episodes.size > MAX_EPISODES ||
             file.events.size > MAX_EVENTS ||
             file.lists.size > MAX_LISTS ||
-            file.goals.size > MAX_GOALS
+            file.goals.size > MAX_GOALS ||
+            file.learnedNames.size > MAX_MEDIA
         ) {
             return "backup_too_large"
         }
@@ -572,6 +593,12 @@ internal object BackupValidator {
                     com.seenly.app.domain.model.GoalType.entries.none { it.name == goal.type } ||
                     com.seenly.app.domain.model.GoalMetric.entries.none { it.name == goal.metric }
             }
+        ) {
+            return "invalid_backup"
+        }
+
+        if (file.learnedNames.any { it.name.isBlank() || (it.mediaId != null && it.mediaId !in mediaById.keys) } ||
+            file.learnedNames.distinctBy { it.name }.size != file.learnedNames.size
         ) {
             return "invalid_backup"
         }

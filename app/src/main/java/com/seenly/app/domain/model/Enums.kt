@@ -3,6 +3,7 @@ package com.seenly.app.domain.model
 /** Where a piece of metadata came from. MANUAL is set for user-created titles. */
 enum class ProviderId {
     ANILIST,
+    TMDB,
     CINEMETA,
     TVMAZE,
     JIKAN,
@@ -130,6 +131,6 @@ enum class HomeSectionKey {
 
     companion object {
         /** Sections Home still shows. The others moved to Discover and You; their names stay for saved settings. */
-        val onHome = listOf(CONTINUE_WATCHING, UPCOMING_EPISODES)
+        val onHome = listOf(CONTINUE_WATCHING, UPCOMING_EPISODES, WATCHLIST)
     }
 }

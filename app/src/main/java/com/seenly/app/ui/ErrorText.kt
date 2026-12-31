@@ -1,6 +1,7 @@
 package com.seenly.app.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.seenly.app.R
 import com.seenly.app.core.common.AppError
@@ -18,7 +19,7 @@ fun appErrorText(error: AppError?): String? {
         is AppError.RateLimited -> {
             val seconds = error.retryAfterSeconds
             if (seconds != null && seconds > 0) {
-                stringResource(R.string.error_rate_limited_seconds, seconds)
+                pluralStringResource(R.plurals.error_rate_limited_seconds, seconds.toInt(), seconds.toInt())
             } else {
                 stringResource(R.string.error_rate_limited)
             }
@@ -40,6 +41,15 @@ fun appErrorText(error: AppError?): String? {
 
 @Composable
 fun codeErrorText(code: String?): String = when (code) {
+    "wrong_login" -> stringResource(R.string.error_account_wrong_login)
+    "wrong_recovery" -> stringResource(R.string.error_account_wrong_recovery)
+    "name_taken" -> stringResource(R.string.error_account_name_taken)
+    "invalid_name" -> stringResource(R.string.error_account_name)
+    "short_password" -> stringResource(R.string.error_account_password)
+    "signups_closed" -> stringResource(R.string.error_account_closed)
+    "too_many_tries" -> stringResource(R.string.error_account_tries)
+    "signed_out" -> stringResource(R.string.error_account_signed_out)
+    "account_full", "too_large" -> stringResource(R.string.error_account_full)
     "empty_title", "empty_list_name" -> stringResource(R.string.error_empty_value)
     "duplicate_title" -> stringResource(R.string.error_duplicate_title)
     "duplicate_list" -> stringResource(R.string.error_duplicate_list)
@@ -69,6 +79,7 @@ fun codeErrorText(code: String?): String = when (code) {
     "sync_code_incomplete" -> stringResource(R.string.error_sync_code)
     "sync_wrong_code" -> stringResource(R.string.error_sync_wrong_code)
     "sync_pc_not_found" -> stringResource(R.string.error_sync_not_found)
+    "tracking_which_episode" -> stringResource(R.string.error_tracking_which_episode)
     "sync_version" -> stringResource(R.string.error_sync_version)
     else -> stringResource(R.string.error_generic)
 }

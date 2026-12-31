@@ -1,147 +1,168 @@
 package com.seenly.app.data.remote.ratings
 
+import com.seenly.app.BuildConfig
 import com.seenly.app.core.common.AppDispatchers
 import com.seenly.app.core.network.ProviderException
 import com.seenly.app.core.network.RateLimiter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.net.URLEncoder
+import java.text.Normalizer
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+
+/** Percentages 0..100. Critics (Tomatometer) and audience (Popcornmeter) are never mixed. */
+data class TomatoScores(val critics: Int? = null, val audience: Int? = null)
+
+/** What is known about a title. [ids] are its numbers in other catalogues, by Wikidata property. */
+data class TomatoQuestion(
+    val titles: List<String>,
+    val year: Int?,
+    val isSeries: Boolean,
+    val ids: Map<String, String> = emptyMap(),
+)
 
 /**
- * Best-effort Rotten Tomatoes Tomatometer lookup.
+ * Best-effort Rotten Tomatoes ratings.
  *
- * Rotten Tomatoes has no credential-free JSON API, so this reads the public
- * search page (and, only when a match has no score yet, the title page's
- * embedded JSON-LD). It is intentionally conservative:
- * - one request per lookup, spaced by a rate limiter;
- * - results cached in memory for the process lifetime;
- * - failures never surface as errors — the rating is simply absent.
+ * Rotten Tomatoes has no open API, and asks programs to stay off its search page (robots.txt).
+ * So this never searches. Wikidata, which is free to use, knows the address of the title's page
+ * for many IMDb, MyAnimeList, AniList and TMDB numbers. Otherwise the address is made from the
+ * title, and only believed when the name and the year on that page agree.
  *
- * Tomatometer scores are critic scores 0..100. Nothing here is a user rating.
+ * One page per title, spaced by a rate limiter; answers are kept while the app runs.
  */
 class RottenTomatoesClient(
     private val client: OkHttpClient,
     private val dispatchers: AppDispatchers,
 ) {
 
-    private val limiter = RateLimiter(maxPerMinute = 12, minIntervalMillis = 1_200)
+    private val limiter = RateLimiter(maxPerMinute = 20, minIntervalMillis = 1_000)
+    private val kept = ConcurrentHashMap<TomatoQuestion, TomatoScores>()
 
-    private val cache = ConcurrentHashMap<String, Int>()
+    /** Null when the title has no page there; throws when that could not be found out. */
+    suspend fun scores(question: TomatoQuestion): TomatoScores? = withContext(dispatchers.io) {
+        kept[question] ?: find(question).also { kept[question] = it ?: TomatoScores() }
+    }?.takeIf { it != TomatoScores() }
 
-    suspend fun tomatometerScore(title: String, year: Int?, isSeries: Boolean?): Int? {
-        val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty()) return null
-        val cacheKey = "${cleanTitle.lowercase()}|${year ?: ""}|${isSeries ?: ""}"
-        cache[cacheKey]?.let { return it }
-
-        val row = withContext(dispatchers.io) {
-            limiter.acquire()
-            val html = fetch(searchUrl(cleanTitle)) ?: return@withContext null
-            parseSearchResults(html, cleanTitle, year, isSeries)
-        } ?: return null
-
-        val score = row.score ?: withContext(dispatchers.io) {
-            row.href?.let { url ->
-                limiter.acquire()
-                fetch(url)?.let(::parseAggregateRating)
-            }
+    private suspend fun find(question: TomatoQuestion): TomatoScores? {
+        val known = try {
+            address(question)
+        } catch (_: ProviderException) {
+            null // The title itself may still lead there.
         }
-        if (score != null) cache[cacheKey] = score
-        return score
+        if (known != null) page(known)?.let { return it.scores }
+        if (question.year == null) return null
+        return guesses(question.titles, question.year, question.isSeries).firstNotNullOfOrNull { path ->
+            page(path)?.takeIf { it.isAbout(question.titles, question.year) }?.scores
+        }
     }
 
-    internal data class SearchRow(
-        val title: String,
-        val href: String?,
-        val releaseYear: Int?,
-        val score: Int?,
-        val isSeries: Boolean,
-    )
+    /** Asks Wikidata, by exact number. */
+    private suspend fun address(question: TomatoQuestion): String? {
+        val ids = question.ids.filter { (property, id) -> PROPERTY.matches(property) && ID.matches(id) }
+        if (ids.isEmpty()) return null
+        val either = ids.entries.joinToString(" UNION ") { (property, id) -> "{ ?item wdt:$property \"$id\" }" }
+        val url = "https://query.wikidata.org/sparql".toHttpUrl().newBuilder()
+            .addQueryParameter("format", "json")
+            .addQueryParameter("query", "SELECT DISTINCT ?page WHERE { $either ?item wdt:P1258 ?page } LIMIT 10")
+            .build()
+        return fetch(url.toString(), "application/sparql-results+json")?.let { parseAddress(it, question.isSeries) }
+    }
 
-    private fun searchUrl(title: String): String =
-        "https://www.rottentomatoes.com/search?search=" + URLEncoder.encode(title, "UTF-8")
+    private suspend fun page(path: String): Page? {
+        limiter.acquire()
+        return fetch("https://www.rottentomatoes.com/$path", "text/html")?.let(::parsePage)
+    }
 
-    private suspend fun fetch(url: String): String? = try {
+    private fun fetch(url: String, accept: String): String? = try {
         val request = Request.Builder()
             .url(url)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                    "Chrome/120.0 Mobile Safari/537.36",
-            )
+            .header("User-Agent", "Seenly/${BuildConfig.VERSION_NAME}")
             .header("Accept-Language", "en-US,en;q=0.9")
-            .header("Accept", "text/html,application/xhtml+xml")
+            .header("Accept", accept)
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw ProviderException.Http(response.code)
+            when {
+                response.isSuccessful -> response.body?.string()
+                response.code == 404 -> null
+                else -> throw ProviderException.Http(response.code)
             }
-            response.body?.string()
         }
-    } catch (cancellation: CancellationException) {
-        throw cancellation
     } catch (failure: IOException) {
         throw ProviderException.Offline(failure)
     }
 
-    private companion object {
-        val rowRegex = Regex("<search-page-media-row\\b([^>]*)>(.*?)</search-page-media-row>", RegexOption.DOT_MATCHES_ALL)
-        val titleRegex = Regex("data-qa=\"info-name\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL)
-        val hrefRegex = Regex("href=\"(https?://[^\"]+)\"")
-        val scoreRegex = Regex("tomatometer-score=\"(\\d+)\"")
-        val releaseYearRegex = Regex("release-year=\"(\\d{4})\"")
-        val aggregateRatingRegex = Regex("\"aggregateRating\":\\{.{0,800}?\"ratingValue\":\"(\\d+)\"", RegexOption.DOT_MATCHES_ALL)
-        val tagRegex = Regex("<[^>]+>")
-        val nonAlphanumeric = Regex("[^a-z0-9]+")
+    internal data class Page(val name: String?, val year: Int?, val scores: TomatoScores) {
+        /** Films often came out a year later in the United States. */
+        fun isAbout(titles: List<String>, wanted: Int): Boolean =
+            name != null && year != null && abs(year - wanted) <= 1 && titles.any { slug(it) == slug(name) }
     }
 
-    internal fun parseSearchResults(
-        html: String,
-        title: String,
-        year: Int?,
-        isSeries: Boolean?,
-    ): SearchRow? {
-        val wanted = normalize(title)
-        val rows = rowRegex.findAll(html).mapNotNull { match ->
-            val attrs = match.groupValues[1]
-            val body = match.groupValues[2]
-            val rowTitle = titleRegex.find(body)?.groupValues?.getOrNull(1)
-                ?.let { tagRegex.replace(it, "") }
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
-            val href = hrefRegex.find(body)?.groupValues?.getOrNull(1)
-            SearchRow(
-                title = rowTitle,
-                href = href,
-                releaseYear = releaseYearRegex.find(attrs)?.groupValues?.getOrNull(1)?.toIntOrNull(),
-                score = scoreRegex.find(attrs)?.groupValues?.getOrNull(1)?.toIntOrNull(),
-                isSeries = href?.contains("/tv/") == true,
-            )
-        }.toList()
-        if (rows.isEmpty()) return null
+    internal companion object {
+        private const val MAX_GUESSES = 3
+        private val PROPERTY = Regex("P\\d+")
+        private val ID = Regex("[A-Za-z0-9]+")
+        private val PATH = Regex("(m|tv)/[A-Za-z0-9_-]+")
+        private val DATA = Regex("<script[^>]*type=\"application/ld\\+json\"[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL)
+        private val SCORES = Regex("<script[^>]*id=\"media-scorecard-json\"[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL)
+        private val YEAR_IN_NAME = Regex("\\s*\\(\\d{4}\\)$")
+        private val MARKS = Regex("\\p{Mn}+")
+        private val APOSTROPHES = Regex("['’‘`]")
+        private val OTHER = Regex("[^a-z0-9]+")
 
-        val exact = rows.filter { normalize(it.title) == wanted }
-        val candidates = exact.ifEmpty { rows.filter { normalize(it.title).contains(wanted) || wanted.contains(normalize(it.title)) } }
-        if (candidates.isEmpty()) return null
-
-        return candidates.minByOrNull { row ->
-            // Prefer type match, then the closest release year, then scored rows.
-            var penalty = 0
-            if (isSeries != null && row.isSeries != isSeries) penalty += 4
-            if (year != null && row.releaseYear != null) penalty += kotlin.math.abs(row.releaseYear - year)
-            if (row.score == null) penalty += 2
-            penalty
+        internal fun parseAddress(answer: String, isSeries: Boolean): String? {
+            val rows = (read(answer)?.get("results") as? JsonObject)?.get("bindings") as? JsonArray ?: return null
+            return rows.mapNotNull { ((it as? JsonObject)?.get("page") as? JsonObject)?.text("value") }
+                .filter { PATH.matches(it) && it.startsWith("tv/") == isSeries }
+                .minByOrNull { it.length }
         }
+
+        internal fun parsePage(html: String): Page? {
+            val about = DATA.findAll(html).mapNotNull { read(it.groupValues[1]) }
+                .firstOrNull { it.text("@type") in setOf("Movie", "TVSeries") } ?: return null
+            val scores = SCORES.find(html)?.let { read(it.groupValues[1]) }
+            return Page(
+                name = about.text("name")?.replace(YEAR_IN_NAME, ""),
+                year = about.text("dateCreated")?.take(4)?.toIntOrNull(),
+                scores = TomatoScores(critics = scores.percent("criticsScore"), audience = scores.percent("audienceScore")),
+            )
+        }
+
+        /** "Frieren: Beyond Journey's End" is at tv/frieren_beyond_journeys_end. */
+        internal fun guesses(titles: List<String>, year: Int, isSeries: Boolean): List<String> {
+            val names = titles.map(::slug).filter { it.isNotEmpty() }.distinct()
+            val prefix = if (isSeries) "tv/" else "m/"
+            return (names.take(2) + names.take(1).map { "${it}_$year" }).map { prefix + it }.take(MAX_GUESSES)
+        }
+
+        internal fun slug(title: String): String = Normalizer.normalize(title, Normalizer.Form.NFD)
+            .replace(MARKS, "")
+            .lowercase(Locale.ROOT)
+            .replace(APOSTROPHES, "")
+            .replace("&", " and ")
+            .replace(OTHER, "_")
+            .trim('_')
+
+        private fun read(json: String): JsonObject? = try {
+            Json.parseToJsonElement(json.trim()) as? JsonObject
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+        private fun JsonObject.text(name: String): String? = (get(name) as? JsonPrimitive)?.contentOrNull
+
+        private fun JsonElement?.percent(name: String): Int? = ((this as? JsonObject)?.get(name) as? JsonObject)
+            ?.text("scorePercent")?.removeSuffix("%")?.toIntOrNull()?.takeIf { it in 0..100 }
     }
-
-    internal fun parseAggregateRating(html: String): Int? =
-        aggregateRatingRegex.find(html)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..100 }
-
-    private fun normalize(input: String): String =
-        nonAlphanumeric.replace(input.lowercase(), " ").trim()
 }

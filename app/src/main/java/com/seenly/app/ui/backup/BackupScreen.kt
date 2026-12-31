@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -294,23 +295,21 @@ private fun ResultCard(summary: BackupSummary, imported: Boolean) {
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = stringResource(
-                R.string.backup_summary_counts,
-                summary.mediaCount,
-                summary.episodeCount,
-                summary.eventCount,
-            ),
+            text = listOf(
+                pluralStringResource(R.plurals.titles_count, summary.mediaCount, summary.mediaCount),
+                pluralStringResource(R.plurals.episodes_count, summary.episodeCount, summary.episodeCount),
+                pluralStringResource(R.plurals.viewings_count, summary.eventCount, summary.eventCount),
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            text = stringResource(
-                R.string.backup_summary_lists,
-                summary.listCount,
-                summary.goalCount,
-                summary.schemaVersion,
-            ),
+            text = listOf(
+                pluralStringResource(R.plurals.lists_count, summary.listCount, summary.listCount),
+                pluralStringResource(R.plurals.goals_count, summary.goalCount, summary.goalCount),
+                stringResource(R.string.backup_summary_format, summary.schemaVersion),
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

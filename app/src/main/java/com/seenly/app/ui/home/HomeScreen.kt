@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -37,6 +36,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -67,15 +68,20 @@ import com.seenly.app.ui.components.ArtworkBackdrop
 import com.seenly.app.ui.components.ArtworkBehindStatusBar
 import com.seenly.app.ui.components.ArtworkIconButton
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingTitlePage
+import com.seenly.app.ui.components.MediaCard
 import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.ProgressLine
 import com.seenly.app.ui.components.SectionHeader
 import com.seenly.app.ui.components.SeenButton
 import com.seenly.app.ui.components.SeenIconButton
 import com.seenly.app.ui.components.SeenlyMark
+import com.seenly.app.ui.components.Shelf
+import com.seenly.app.ui.components.mediaTypeLabel
 import com.seenly.app.ui.components.placeLabel
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.formatNumber
+import com.seenly.app.ui.navigation.OnTabAgain
 import com.seenly.app.ui.seenlyViewModel
 import com.seenly.app.ui.theme.Coral
 import com.seenly.app.ui.theme.DarkSurfaceContainerHighest
@@ -96,12 +102,14 @@ fun HomeScreen(
     onOpenDiscover: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenTracking: () -> Unit,
     viewModel: HomeViewModel = seenlyViewModel { HomeViewModel(container) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val errorText = appErrorText(state.error)
     val snackbar = remember { SnackbarHostState() }
     val list = rememberLazyListState()
+    OnTabAgain { list.animateScrollToItem(0) }
 
     val undoLabel = stringResource(R.string.undo)
     val markText = state.lastMark?.let { mark ->
@@ -122,9 +130,7 @@ fun HomeScreen(
     }
 
     if (state.loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+        LoadingTitlePage()
         return
     }
 
@@ -171,6 +177,24 @@ fun HomeScreen(
                     ErrorBanner(message = errorText, onDismiss = viewModel::dismissError)
                 }
             }
+            if (state.questions > 0) {
+                item(key = "questions") {
+                    Surface(
+                        onClick = onOpenTracking,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    ) {
+                        Text(
+                            text = pluralStringResource(R.plurals.tracking_questions, state.questions, state.questions),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
+            }
             if (state.librarySize == 0) {
                 item(key = "welcome") {
                     Invitation(
@@ -194,9 +218,8 @@ fun HomeScreen(
                 item(key = "also") {
                     SectionHeader(
                         title = stringResource(R.string.home_also_watching),
-                        actionLabel = stringResource(R.string.view_all).takeIf { others.size > ALSO_WATCHING_SHOWN },
+                        actionLabel = stringResource(R.string.view_all),
                         onAction = onOpenLibrary,
-                        modifier = Modifier.padding(top = 16.dp),
                     )
                 }
                 items(others.take(ALSO_WATCHING_SHOWN), key = { "also_${it.entry.media.id}" }) { item ->
@@ -213,12 +236,34 @@ fun HomeScreen(
                 item(key = "days") {
                     SectionHeader(
                         title = stringResource(R.string.home_next_days),
-                        modifier = Modifier.padding(top = 16.dp),
+                        actionLabel = stringResource(R.string.calendar_title),
+                        onAction = onOpenCalendar,
+                        modifier = Modifier.padding(top = 12.dp),
                     )
                     NextDays(today = state.today, upcoming = state.upcoming, onClick = onOpenCalendar)
                 }
                 items(state.upcoming.take(3), key = { "upcoming_${it.episodeId}" }) { episode ->
                     UpcomingRow(episode = episode, onClick = { onOpenMedia(episode.mediaId) })
+                }
+            }
+            if (HomeSectionKey.WATCHLIST in state.sections && state.planned.isNotEmpty()) {
+                item(key = "planned") {
+                    SectionHeader(
+                        title = stringResource(R.string.home_watchlist),
+                        actionLabel = stringResource(R.string.view_all),
+                        onAction = onOpenLibrary,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Shelf {
+                        items(state.planned, key = { it.media.id }) { entry ->
+                            MediaCard(
+                                entry = entry,
+                                onClick = { onOpenMedia(entry.media.id) },
+                                subtitle = mediaTypeLabel(entry.media.type),
+                                modifier = Modifier.width(112.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -329,7 +374,7 @@ private fun NextUp(
                             }
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -392,7 +437,8 @@ private fun AlsoWatchingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PosterImage(
-            url = media.backdropUrl ?: media.posterUrl,
+            url = item.nextEpisode?.stillUrl,
+            otherwise = listOf(media.backdropUrl, media.posterUrl),
             contentDescription = null,
             modifier = Modifier
                 .size(width = 84.dp, height = 58.dp)

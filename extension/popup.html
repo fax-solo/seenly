@@ -2,11 +2,18 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>Seenly</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-  <header><img src="icons/48.png" alt="" width="24" height="24"><b>Seenly</b><button id="open">Open app</button></header>
+  <header><img src="icons/48.png" alt="" width="24" height="24"><b>Seenly</b></header>
   <div id="access" hidden><p>Seenly needs permission to see videos on the sites you visit.</p><button id="grant" class="primary">Allow access</button></div>
   <section id="now" aria-live="polite"><p class="muted">Checking…</p></section>
+  <div>
+    <h2 id="seen-title">Seen</h2>
+    <p id="none" class="muted">What you watch to the end is kept here, in this browser only.</p>
+    <ul id="seen"></ul>
+    <button id="more" class="quiet" hidden>Show more</button>
+  </div>
+  <details id="ignored-box" hidden><summary>Not a series or film</summary><ul id="ignored"></ul></details>
   <label><input type="checkbox" id="tracking"> Track what I watch</label>
   <label id="site-row" hidden><input type="checkbox" id="site"> <span>Track <b id="host"></b></span></label>
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

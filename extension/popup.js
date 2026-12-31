@@ -1,50 +1,89 @@
-const api = globalThis.browser ?? globalThis.chrome;
-const SERVER = 'http://127.0.0.1:4747';
-const $ = (id) => document.getElementById(id);
-const line = (text, className) => { const p = document.createElement('p'); p.textContent = text; if (className) p.className = className; return p; };
+import { current, emptyState, label } from './tracker.js';
 
-async function refresh() {
-  const box = $('now');
-  try {
-    const { last, review } = await (await fetch(`${SERVER}/api/status`)).json();
-    const paused = last && !last.playing && Date.now() - last.lastAt < 30 * 60_000;
-    if (!last?.playing && !paused) {
-      box.replaceChildren(line('Nothing playing'), line(review ? `${review} waiting for you in Activity` : 'Play a video and it shows up here.', 'muted'));
-      return;
-    }
-    const part = last.mediaTitle ? [last.matchedSeason && `S${last.matchedSeason}`, last.matchedEpisode && `E${last.matchedEpisode}`] : [last.season && `S${last.season}`, last.episode && `E${last.episode}`];
-    const name = line([last.mediaTitle ?? last.title, ...part].filter(Boolean).join(' '));
-    name.style.fontWeight = '600';
-    const status = last.completedAt ? 'Marked as seen' : { matched: `${Math.round(last.coverage * 100)}% watched`, pending: 'Looking it up', review: 'Not sure what this is. Choose it in the app.', other: 'Counting time only' }[last.state];
-    const meter = document.createElement('div'); meter.className = 'meter';
-    const fill = document.createElement('i'); fill.style.width = `${last.coverage * 100}%`; meter.append(fill);
-    box.replaceChildren(name, ...(last.duration ? [meter] : []), line(paused ? `Paused. ${status}` : status, 'muted'));
-  } catch {
-    const { queue } = await api.storage.local.get({ queue: [] });
-    box.replaceChildren(line('The Seenly app is not running'), line(queue.length ? 'What you watch is saved here and sent once it starts.' : 'Start it with “node server.js” in the web folder.', 'muted'));
-  }
+const api = globalThis.browser ?? globalThis.chrome;
+const $ = (id) => document.getElementById(id);
+const AT_ONCE = 20;
+let shown = AT_ONCE;
+
+function make(tag, { text, className, ...rest } = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), rest);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+const change = (kind, data) => api.runtime.sendMessage({ type: 'change', change: kind, ...data });
+
+function ago(at) {
+  const minutes = Math.round((Date.now() - at) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-(async () => {
-  const stored = await api.storage.local.get({ paused: false, ignored: [] });
-  $('tracking').checked = !stored.paused;
-  $('tracking').addEventListener('change', (event) => api.storage.local.set({ paused: !event.target.checked }));
-  $('open').addEventListener('click', () => { api.tabs.create({ url: 'http://localhost:4747/' }); window.close(); });
-  const everywhere = { origins: ['<all_urls>'] };
-  $('access').hidden = await api.permissions.contains(everywhere);
-  $('grant').addEventListener('click', async () => { $('access').hidden = await api.permissions.request(everywhere); });
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  if (/^https?:/.test(tab?.url ?? '')) {
-    const host = new URL(tab.url).hostname.toLowerCase().replace(/^www\./, '');
-    $('site-row').hidden = false;
-    $('host').textContent = host;
-    $('site').checked = !stored.ignored.includes(host);
-    $('site').addEventListener('change', async (event) => {
-      const { ignored } = await api.storage.local.get({ ignored: [] });
-      await api.storage.local.set({ ignored: event.target.checked ? ignored.filter((item) => item !== host) : [...new Set([...ignored, host])] });
-    });
+function drawNow(state) {
+  const video = current(state, Date.now());
+  if (!video) {
+    $('now').replaceChildren(make('p', { text: 'Nothing playing' }),
+      make('p', { className: 'muted', text: 'Play an episode or a film and it shows up here. Clips and YouTube are left out.' }));
+    return;
   }
-  api.runtime.sendMessage({ type: 'flush' }).catch(() => {});
-  await refresh();
-  setInterval(refresh, 3000);
-})();
+  const percent = `${Math.round(video.share * 100)}% watched`;
+  const fill = make('i');
+  fill.style.width = `${video.share * 100}%`;
+  $('now').replaceChildren(
+    make('p', { className: 'name', text: label(video) }),
+    make('div', { className: 'meter' }, fill),
+    make('p', { className: 'muted', text: video.finishedAt ? 'Seen' : video.playing ? percent : `Paused. ${percent}` }),
+    ...(video.finishedAt ? [] : [make('button', { className: 'quiet', text: 'Not a series or film', onclick: () => change('ignore', { title: video.title }) })]),
+  );
+}
+
+function drawSeen({ seen, ignored }) {
+  $('seen-title').textContent = seen.length ? `Seen (${seen.length.toLocaleString()})` : 'Seen';
+  const newest = seen.slice(-shown).reverse();
+  $('seen').replaceChildren(...newest.map((item) => make('li', {},
+    make('details', {},
+      make('summary', {}, make('span', { className: 'name', text: label(item) }), make('span', { className: 'muted', text: `${ago(item.at)} · ${item.minutes} min · ${item.host}` })),
+      make('div', { className: 'actions' },
+        make('button', { className: 'quiet', text: 'Remove', onclick: () => change('remove', { id: item.id }) }),
+        make('button', { className: 'quiet', text: 'Not a series or film', onclick: () => change('ignore', { title: item.title }) })),
+    ))));
+  $('none').hidden = seen.length > 0;
+  $('more').hidden = seen.length <= shown;
+  $('ignored-box').hidden = !ignored.length;
+  $('ignored').replaceChildren(...ignored.map((item) => make('li', { className: 'row' }, make('span', { text: item.title }),
+    make('button', { className: 'quiet', text: 'Notice again', onclick: () => change('notice', { name: item.name }) }))));
+}
+
+let drawn = '';
+async function refresh() {
+  const state = await api.storage.local.get(emptyState());
+  drawNow(state);
+  // Drawn again only when it changed, so an opened entry stays open.
+  const lists = JSON.stringify([state.seen.length, state.seen.at(-1)?.id, state.ignored.length, shown]);
+  if (lists !== drawn) { drawn = lists; drawSeen(state); }
+}
+
+$('more').addEventListener('click', () => { shown += 100; refresh(); });
+const { paused, sites } = await api.storage.local.get({ paused: false, sites: [] });
+$('tracking').checked = !paused;
+$('tracking').addEventListener('change', (event) => api.storage.local.set({ paused: !event.target.checked }));
+const everywhere = { origins: ['<all_urls>'] };
+$('access').hidden = await api.permissions.contains(everywhere);
+$('grant').addEventListener('click', async () => { $('access').hidden = await api.permissions.request(everywhere); });
+const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+if (/^https?:/.test(tab?.url ?? '')) {
+  const host = new URL(tab.url).hostname.toLowerCase().replace(/^www\./, '');
+  $('site-row').hidden = false;
+  $('host').textContent = host;
+  $('site').checked = !sites.includes(host);
+  $('site').addEventListener('change', async (event) => {
+    const { sites: latest } = await api.storage.local.get({ sites: [] });
+    await api.storage.local.set({ sites: event.target.checked ? latest.filter((item) => item !== host) : [...new Set([...latest, host])] });
+  });
+}
+api.storage.onChanged.addListener(refresh);
+await refresh();
+setInterval(refresh, 5000);
