@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Seenly Tracker",
+  "name": "Seenly: Episode & Film Tracker",
+  "short_name": "Seenly",
   "version": "0.3.0",
   "description": "Notices the episodes and films you watch in the browser and remembers them.",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },

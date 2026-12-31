@@ -1,5 +1,5 @@
 /** Joins playback with the page description and keeps the result, all inside this browser. */
-import { current, emptyState, ignore, label, record, removeSeen, stopIgnoring } from './tracker.js';
+import { current, emptyState, ignore, label, recognise, record, removeSeen, stopIgnoring } from './tracker.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const cleanHost = (host) => host.toLowerCase().replace(/^www\./, '');
@@ -9,7 +9,10 @@ let chain = Promise.resolve();
 const serial = (work) => { const run = chain.then(work, work); chain = run.catch(() => {}); return run; };
 const load = () => api.storage.local.get(emptyState());
 
-async function describe(message, sender) {
+/** Stands for a page whose video is not tracked, so that its address and title are not kept. */
+const NOT_TRACKED = { host: '', path: '', candidates: [] };
+
+async function describe(message, sender, sites) {
   const key = `meta:${message.instance}`;
   const cached = (await api.storage.session.get(key))[key];
   // "stale": the address changed while the same video kept playing (mini player).
@@ -22,15 +25,19 @@ async function describe(message, sender) {
     page = { host: url.hostname, path: url.pathname, candidates: [{ source: 'document', title: sender.tab.title }] };
   }
   if (message.frameTitle) page.candidates.push({ source: 'frame', title: message.frameTitle });
+  const host = cleanHost(page.host);
+  const tracked = !sites.includes(host) && recognise({ ...page, host, duration: message.duration });
+  if (!tracked) page = NOT_TRACKED;
   await api.storage.session.set({ [key]: page });
   return page;
 }
 
 async function onBeat(message, sender) {
-  const page = await describe(message, sender);
-  const host = cleanHost(page.host);
   const { paused, sites } = await api.storage.local.get({ paused: false, sites: [] });
-  if (!host || paused || sites.includes(host)) return;
+  if (paused) return;
+  const page = await describe(message, sender, sites);
+  const host = cleanHost(page.host);
+  if (!host || sites.includes(host)) { show(null, sender.tab.id); return; }
   const video = await store({ ...message, host, path: page.path, candidates: page.candidates });
   show(video, sender.tab.id);
 }

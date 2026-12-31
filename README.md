@@ -338,6 +338,8 @@ playing and what you have seen, with "Remove" and "Not a series or film" for mis
 - Everything stays in the browser, and removing the extension deletes it. Firefox switches the
   extension off when it closes, until Mozilla has signed it: load it again and the list is back.
 - It is not linked to the phone app yet (see PLAN.md).
+- What it keeps is described in [extension/PRIVACY.md](extension/PRIVACY.md). `node store/pack.mjs` makes the
+  packages for the Firefox and Chrome stores, and [store/STORE.md](store/STORE.md) holds the texts and steps.
 
 - **Chrome, Edge, Brave:** open `chrome://extensions`, turn on Developer mode, choose
   "Load unpacked" and pick the `extension` folder.
