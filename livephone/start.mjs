@@ -106,7 +106,7 @@ function prepare() {
     '--add-opens=java.base/java.lang=ALL-UNNAMED', '--add-opens=java.base/java.util=ALL-UNNAMED',
     `-Dlive.port=${link.address().port}`, `-Dlive.token=${token}`, `-Dlive.density=${DENSITY}`,
     `-Dlive.accounts=http://127.0.0.1:${accounts.address().port}`,
-    `-Dlive.folder=${work}`, `-Dlive.tracking=${process.env.LIVEPHONE_TRACKING ?? true}`, `-Dlive.samples=${join(here, 'samples')}`, 'com.seenly.app.live.Standby',
+    `-Dlive.folder=${work}`, `-Dlive.tracking=${process.env.LIVEPHONE_TRACKING ?? false}`, `-Dlive.samples=${join(here, 'samples')}`, 'com.seenly.app.live.Standby',
   ], { cwd: join(root, 'app'), stdio: ['pipe', 'pipe', 'pipe'] });
   const keep = (d) => { mine.log = (mine.log + d).slice(-20000); };
   mine.process.stdout.on('data', keep); mine.process.stderr.on('data', keep); mine.process.stdin.on('error', () => {});

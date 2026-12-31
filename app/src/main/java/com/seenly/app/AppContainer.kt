@@ -1,6 +1,9 @@
 package com.seenly.app
 
 import android.app.Application
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.media3.common.Player
+import android.content.Context
 import androidx.core.app.LocaleManagerCompat
 import coil3.ImageLoader
 import coil3.disk.DiskCache
@@ -59,7 +62,10 @@ import com.seenly.app.domain.repository.WatchRepository
 import com.seenly.app.data.tracking.TrackingRepositoryImpl
 import com.seenly.app.domain.repository.TrackingRepository
 import com.seenly.app.notifications.NotificationScheduler
+import com.seenly.app.tracking.Incoming
 import com.seenly.app.tracking.PlaybackMonitor
+import com.seenly.app.tracking.ResumePoints
+import com.seenly.app.tracking.phonePlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,8 +90,10 @@ class AppContainer(
     httpClient: () -> OkHttpClient = ::defaultOkHttpClient,
     /** Where accounts live. Empty: this build has no server, and accounts are not offered. */
     cloudUrl: String = BuildConfig.CLOUD_URL,
-    /** False in the version for every phone, which cannot have notification access. */
+    /** Whether this build can follow other apps, which needs notification access. */
     val canTrack: Boolean = BuildConfig.TRACKING,
+    /** Plays the files opened in Seenly. */
+    val newPlayer: (Context) -> Player = ::phonePlayer,
 ) {
 
     val appContext: android.content.Context get() = application.applicationContext
@@ -229,6 +237,11 @@ class AppContainer(
 
     /** What plays in other apps, brought in by [com.seenly.app.tracking.PlaybackListener]. */
     val playbackMonitor by lazy { PlaybackMonitor(application, scope) { trackingRepository } }
+
+    val resumePoints by lazy { ResumePoints(application) }
+
+    /** Handed over by another app, until the screen for it has opened. */
+    val incoming = MutableStateFlow<Incoming?>(null)
 
     private val backup by lazy {
         BackupRepositoryImpl(

@@ -15,9 +15,9 @@ val signingFile = File(
         ?: "${System.getProperty("user.home")}/Seenly-signing/signing.properties",
 )
 
-// Tracking what plays needs notification access. Play Protect blocks a downloaded app that can ask
-// for it, on every phone. With -Pseenly.tracking=false the app is built without it (see README, "Two versions").
-val tracking = providers.gradleProperty("seenly.tracking").orNull != "false"
+// Following what other apps play needs notification access, and Play Protect blocks a downloaded app
+// that can ask for it. So it is only built in with -Pseenly.tracking=true (see README, "Tracking").
+val tracking = providers.gradleProperty("seenly.tracking").orNull == "true"
 
 android {
     namespace = "com.seenly.app"
@@ -27,8 +27,8 @@ android {
         applicationId = "com.seenly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -101,8 +101,8 @@ android {
         // MigrationTestHelper reads schemas from the app assets under Robolectric.
         // Keep them debug-only so release artifacts stay clean.
         getByName("debug").assets.srcDir("$projectDir/schemas")
-        if (!tracking) {
-            for (type in listOf("debug", "release")) getByName(type).manifest.srcFile("src/withoutTracking/AndroidManifest.xml")
+        if (tracking) {
+            for (type in listOf("debug", "release")) getByName(type).manifest.srcFile("src/withTracking/AndroidManifest.xml")
         }
     }
 
@@ -156,6 +156,10 @@ dependencies {
 
     // Background work
     implementation(libs.work.runtime.ktx)
+
+    // The player for downloaded episodes
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
 
     // Images
     implementation(libs.coil.compose)

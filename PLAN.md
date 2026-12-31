@@ -158,9 +158,10 @@ and the rest in three tabs (Episodes, About, Activity; a film has the last two).
 Google is rolling out identity checks for developers of apps installed outside the Play Store,
 worldwide from 2027. There is a limited-distribution option for hobbyists.
 
-Play Protect blocks downloaded apps that can ask for notification access, which tracking needs (seen on a
-Samsung A05 on 2026-12-31). Since 1.5.1 the normal APK is built without it; the tracking APK is installed from
-a computer. An appeal to Google or a place in the Play Store could make one version enough again.
+Play Protect blocks downloaded apps that can ask for notification access, which following other apps needs
+(seen on a Samsung A05 on 2026-12-31). Asking later, inside the app, does not help: being able to ask is
+enough. So since 1.6.0 there is one APK without it. Downloaded episodes play inside Seenly, which tracks them
+offline; pages watched in a browser come in through Share.
 
 ## Sources
 

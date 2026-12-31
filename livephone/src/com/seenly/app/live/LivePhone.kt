@@ -100,6 +100,7 @@ class LivePhone {
         app = RuntimeEnvironment.getApplication() as SeenlyApp
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         showSamplePictures(app)
+        PretendFiles.install()
         runBlocking { app.container.addSampleData() }
         controller = Robolectric.buildActivity(MainActivity::class.java).setup()
 
@@ -177,6 +178,7 @@ class LivePhone {
             "text" -> type(String(Base64.getDecoder().decode(part[2]), Charsets.UTF_8))
             "key" -> key(part[2])
             "back" -> back()
+            "open", "share" -> controller.newIntent(PretendFiles.intent(part[1], part[2].toInt()))
             "video" -> PretendPlayer.start(app.container, part[2].toInt()) { say("note", it) }
             "offline" -> (app as LiveApp).offline = part[2] == "1"
             "font" -> { RuntimeEnvironment.setFontScale(part[2].toFloat()); startScreenAgain() }
@@ -318,6 +320,12 @@ class LivePhone {
 
     /** A phone lets you choose a file; here a backup is always written to, and read from, one folder. */
     private fun pickFile(activity: Activity, asked: Intent) {
+        if (asked.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.contains("video/*") == true) {
+            val number = PretendFiles.next()
+            say("note", "On a phone you choose a file. Here it is ${PretendFiles.name(number)}")
+            shadowOf(activity).receiveResult(asked, Activity.RESULT_OK, Intent().setData(PretendFiles.address(number)))
+            return
+        }
         val file = File(folder, "backup/seenly-test-backup.json").apply { parentFile!!.mkdirs() }
         val exporting = asked.action == Intent.ACTION_CREATE_DOCUMENT
         val importing = asked.action == Intent.ACTION_OPEN_DOCUMENT || asked.action == Intent.ACTION_GET_CONTENT

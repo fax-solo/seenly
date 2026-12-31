@@ -7,19 +7,6 @@
     <!-- Requested at runtime only when the user enables notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Only so tracking can name the browsers and video players it finds playing. -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="https" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="video/*" />
-        </intent>
-    </queries>
-
     <application
         android:name=".SeenlyApp"
         android:allowBackup="false"
@@ -43,25 +30,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <!-- Runs only after the user gives notification access. It reads what players
-             are playing; the filters below ask Android to send it no notifications. -->
-        <service
-            android:name=".tracking.PlaybackListener"
-            android:exported="false"
-            android:label="@string/tracking_service"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
+            <!-- "Open with": a downloaded episode, from the phone's files. -->
+            <intent-filter android:label="@string/player_open_with">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="video/*" />
             </intent-filter>
-            <meta-data
-                android:name="android.service.notification.default_filter_types"
-                android:value="" />
-            <meta-data
-                android:name="android.service.notification.disabled_filter_types"
-                android:value="conversations|alerting|silent|ongoing" />
-        </service>
+            <!-- "Share": the page of something watched in a browser or streaming app. -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <!-- WorkManager auto-initialises; workers read the app container from
              the Application instance. -->

@@ -1,6 +1,7 @@
 package com.seenly.app.live
 
 import com.seenly.app.AppContainer
+import com.seenly.app.PretendVideoPlayer
 import com.seenly.app.SeenlyApp
 import com.seenly.app.core.network.defaultOkHttpClient
 import java.net.UnknownHostException
@@ -19,6 +20,7 @@ class LiveApp : SeenlyApp() {
             }.build()
         },
         cloudUrl = System.getProperty("live.accounts").orEmpty(),
-        canTrack = System.getProperty("live.tracking") != "false",
+        canTrack = System.getProperty("live.tracking") == "true",
+        newPlayer = { PretendVideoPlayer() },
     )
 }

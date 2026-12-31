@@ -28,7 +28,7 @@ internal object PretendPlayer {
 
     fun start(container: AppContainer, number: Int, note: (String) -> Unit) {
         val video = videos.getOrNull(number) ?: return
-        if (!container.playbackMonitor.status.value.allowed) return note("Allow access first: You, then Tracking.")
+        if (!container.playbackMonitor.status.value.allowed) return note("The app for every phone cannot see other apps. Start with LIVEPHONE_TRACKING=true and allow access.")
         note("Pretending ${video.app} plays: ${video.title}")
         thread(isDaemon = true) {
             val player = Any()

@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +64,7 @@ import com.seenly.app.domain.model.IgnoredTitle
 import com.seenly.app.domain.model.TitleChoice
 import com.seenly.app.domain.model.TrackedState
 import com.seenly.app.domain.model.TrackedVideo
+import com.seenly.app.tracking.Incoming
 import com.seenly.app.tracking.PlaybackListener
 import com.seenly.app.tracking.TrackingStatus
 import com.seenly.app.ui.appErrorText
@@ -76,6 +81,7 @@ import com.seenly.app.ui.seenlyViewModel
 fun TrackingScreen(
     container: AppContainer,
     onBack: () -> Unit,
+    onOpenVideo: (Uri) -> Unit,
     onOpenMedia: (Long) -> Unit,
     viewModel: TrackingViewModel = seenlyViewModel { TrackingViewModel(container) },
 ) {
@@ -83,6 +89,14 @@ fun TrackingScreen(
     val videos by viewModel.videos.collectAsStateWithLifecycle()
     val ignored by viewModel.ignored.collectAsStateWithLifecycle()
     val question by viewModel.question.collectAsStateWithLifecycle()
+    val incoming by container.incoming.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming) {
+        (incoming as? Incoming.Page)?.let {
+            container.incoming.value = null
+            viewModel.ask(it.page)
+        }
+    }
+    val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(onOpenVideo) }
 
     // Access is given in Android's settings, so look again on the way back.
     LifecycleResumeEffect(Unit) {
@@ -92,7 +106,15 @@ fun TrackingScreen(
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(title = stringResource(R.string.tracking_title), onBack = onBack)
-        Content(container.canTrack, status, videos, ignored, viewModel, onOpenMedia)
+        Content(
+            canTrack = container.canTrack,
+            status = status,
+            videos = videos,
+            ignored = ignored,
+            viewModel = viewModel,
+            onChooseFile = { chooseFile.launch(arrayOf("video/*")) },
+            onOpenMedia = onOpenMedia,
+        )
     }
     question?.let { ChoiceSheet(it, viewModel) }
 }
@@ -104,14 +126,25 @@ private fun Content(
     videos: List<TrackedVideo>?,
     ignored: List<IgnoredTitle>,
     viewModel: TrackingViewModel,
+    onChooseFile: () -> Unit,
     onOpenMedia: (Long) -> Unit,
 ) {
     val review = videos.orEmpty().filter { it.state == TrackedState.REVIEW }
     val recent = videos.orEmpty().filter { it.state != TrackedState.REVIEW }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        // Without tracking this page still answers open questions from the other version.
+        item(key = "play") {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Quieter(R.string.player_intro)
+                Button(onClick = onChooseFile, modifier = Modifier.heightIn(min = 52.dp)) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Text(stringResource(R.string.player_choose), Modifier.padding(start = 8.dp))
+                }
+                Quieter(R.string.share_intro)
+            }
+        }
         if (canTrack) {
             item(key = "intro") {
+                SectionHeader(stringResource(R.string.tracking_other_apps), Modifier.padding(top = 12.dp))
                 Text(
                     text = stringResource(R.string.tracking_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -153,7 +186,7 @@ private fun Content(
             items(recent, key = { it.id }) { video ->
                 RecentRow(video, onOpen = { video.mediaId?.let(onOpenMedia) }, onCorrect = { viewModel.ask(video) })
             }
-        } else if (status.allowed && videos != null && review.isEmpty()) {
+        } else if ((status.allowed || !canTrack) && videos != null && review.isEmpty()) {
             item(key = "empty") {
                 Quiet(stringResource(R.string.tracking_empty), Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
             }
@@ -283,7 +316,12 @@ private fun ChoiceSheet(question: Question, viewModel: TrackingViewModel) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item(key = "fields") {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.tracking_choose), style = MaterialTheme.typography.titleLarge)
+                    val shared = question.page != null
+                    Text(
+                        stringResource(if (shared) R.string.share_label else R.string.tracking_choose),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    if (shared) Quiet(stringResource(R.string.share_choose))
                     // The name was wrong, so it starts selected and the first letter replaces it.
                     var name by remember { mutableStateOf(TextFieldValue(question.query, TextRange(0, question.query.length))) }
                     OutlinedTextField(
@@ -300,7 +338,7 @@ private fun ChoiceSheet(question: Question, viewModel: TrackingViewModel) {
                         NumberField(R.string.tracking_season, question.season, viewModel::setSeason, Modifier.weight(1f))
                         NumberField(R.string.tracking_episode, question.episode, viewModel::setEpisode, Modifier.weight(1f))
                     }
-                    TextButton(
+                    if (!shared) TextButton(
                         onClick = viewModel::notATitle,
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -357,6 +395,13 @@ private fun ChoiceItem(row: ChoiceRow, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun Quieter(text: Int) = Text(
+    text = stringResource(text),
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+@Composable
 private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
     text = text,
     style = MaterialTheme.typography.bodySmall,
@@ -367,7 +412,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier) = Text(
 @Composable
 private fun whereAndWhen(video: TrackedVideo): String {
     val now = System.currentTimeMillis()
-    val app = appName(video.app)
+    val app = if (video.app.isEmpty()) stringResource(R.string.share_source) else appName(video.app)
     if (now - video.lastAt < 60_000) return app
     return "$app · ${formatAgo(video.lastAt, now)}"
 }

@@ -104,8 +104,8 @@ fun YouScreen(
         PageLink(Icons.Rounded.EmojiEvents, stringResource(R.string.goals_title), onOpenGoals),
         PageLink(Icons.Rounded.RateReview, stringResource(R.string.reviews_title), onOpenReviews),
     )
-    val tools = listOfNotNull(
-        PageLink(Icons.Rounded.SmartDisplay, stringResource(R.string.tracking_title), onOpenTracking).takeIf { container.canTrack },
+    val tools = listOf(
+        PageLink(Icons.Rounded.SmartDisplay, stringResource(R.string.tracking_title), onOpenTracking),
         PageLink(Icons.Rounded.Computer, stringResource(R.string.sync_title), onOpenPcSync),
         PageLink(Icons.Rounded.Backup, stringResource(R.string.backup_title), onOpenBackup),
     )

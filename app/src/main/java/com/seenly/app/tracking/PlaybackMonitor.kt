@@ -27,7 +27,8 @@ data class TrackingStatus(
 
 /**
  * Takes what players report, measures it and hands it to the tracking rules. It knows nothing
- * about Android's sessions: [PlaybackListener] brings those here.
+ * about Android's sessions: [PlaybackListener] brings those here, and
+ * Seenly's own player reports here as well.
  */
 class PlaybackMonitor(
     private val context: Context,
@@ -85,6 +86,7 @@ class PlaybackMonitor(
 
     private fun wanted(snapshot: PlayerSnapshot): Boolean {
         val now = _status.value
+        if (snapshot.chosen) return true
         return !now.paused && snapshot.app !in now.ignoredApps && snapshot.title.isNotBlank() && !snapshot.isSocial
     }
 

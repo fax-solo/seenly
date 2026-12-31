@@ -1,6 +1,7 @@
 package com.seenly.app.ui.navigation
 
 import android.app.Activity
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -58,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.seenly.app.AppContainer
 import com.seenly.app.R
+import com.seenly.app.tracking.Incoming
 import com.seenly.app.ui.backup.BackupScreen
 import com.seenly.app.ui.calendar.CalendarScreen
 import com.seenly.app.ui.components.ArtworkAtTop
@@ -75,6 +78,7 @@ import com.seenly.app.ui.reviews.ReviewsScreen
 import com.seenly.app.ui.settings.SettingsScreen
 import com.seenly.app.ui.account.AccountScreen
 import com.seenly.app.ui.sync.PcSyncScreen
+import com.seenly.app.ui.player.PlayerScreen
 import com.seenly.app.ui.tracking.TrackingScreen
 import com.seenly.app.ui.theme.LocalDarkTheme
 import com.seenly.app.ui.you.YouScreen
@@ -95,11 +99,13 @@ object Routes {
     const val PC_SYNC = "pc_sync"
     const val ACCOUNT = "account"
     const val TRACKING = "tracking"
+    const val PLAYER = "player/{uri}"
     const val MANUAL_ADD = "manual"
     const val MEDIA_DETAIL = "media/{mediaId}"
     const val RECOMMENDATIONS = "recommendations"
 
     fun listDetail(listId: Long): String = "lists/$listId"
+    fun player(uri: Uri): String = "player/${Uri.encode(uri.toString())}"
     fun mediaDetail(mediaId: Long): String = "media/$mediaId"
 }
 
@@ -138,13 +144,30 @@ fun SeenlyRoot(container: AppContainer) {
         }
     }
     val artwork = remember { ArtworkAtTop() }
-    StatusBarIcons(light = LocalDarkTheme.current || artwork.screens > 0)
+    // Another app opened a video or shared a page.
+    val incoming by container.incoming.collectAsStateWithLifecycle()
+    // When it also started the app, the pages are not there yet in the first moment.
+    val ready = currentRoute != null
+    LaunchedEffect(incoming, ready) {
+        if (!ready) return@LaunchedEffect
+        when (val asked = incoming) {
+            is Incoming.Video -> {
+                container.incoming.value = null
+                if (currentRoute == Routes.PLAYER) navController.popBackStack()
+                navController.navigate(Routes.player(asked.uri))
+            }
+            // The page itself is read there.
+            is Incoming.Page -> navController.navigate(Routes.TRACKING) { launchSingleTop = true }
+            null -> Unit
+        }
+    }
+    StatusBarIcons(light = LocalDarkTheme.current || artwork.screens > 0 || currentRoute == Routes.PLAYER)
 
     CompositionLocalProvider(LocalArtworkAtTop provides artwork, LocalTabAgain provides tabAgain) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                if (currentRoute != Routes.PLAYER) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = openTab == tab.route,
@@ -306,7 +329,15 @@ fun SeenlyRoot(container: AppContainer) {
                     TrackingScreen(
                         container = container,
                         onBack = { navController.popBackStack() },
+                        onOpenVideo = { uri -> navController.navigate(Routes.player(uri)) },
                         onOpenMedia = { id -> navController.navigate(Routes.mediaDetail(id)) },
+                    )
+                }
+                composable(Routes.PLAYER) { entry ->
+                    PlayerScreen(
+                        container = container,
+                        uri = Uri.parse(entry.arguments?.getString("uri").orEmpty()),
+                        onBack = { navController.popBackStack() },
                     )
                 }
                 page(Routes.SETTINGS) {

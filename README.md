@@ -132,28 +132,36 @@ backend, analytics service, or cloud sync.
   "finished" notification (event-driven, with its own toggle) and an in-app
   confirmation snackbar. No push service or account is used.
 
-### Tracking what plays on the phone
+### Playing and tracking on the phone
 
-Only in the tracking version of the app, see [Two versions](#two-versions).
+You → Play and track. Both ways below work without any special permission.
 
-You → Tracking. Browsers, streaming apps and video players tell Android what they play, for
-the controls on the lock screen. With the user's permission Seenly follows that, finds the
-title and episode, and marks it as seen once 80% was really played.
-
-- **Permission.** Android ties this to "notification access". Seenly contains no code that
-  reads notifications, and its manifest asks Android (12 and later) to send it none. On
-  Android 13 and later an APK that did not come from a store first needs App info → ⋮ →
-  "Allow restricted settings".
+- **Downloaded episodes.** "Open a video" there, or "Open with" → Seenly in a file manager. The
+  player (AndroidX Media3) reads the title from the file name and marks the episode as seen once
+  80% was really played, also offline. It continues where a file was left, and offers the audio
+  tracks and subtitles inside the file. It plays what the phone itself can decode.
+- **Watched in a browser.** Share the page → Seenly ("Mark as seen"). It suggests the title, season
+  and episode; one tap marks it. Android gives an ordinary app no way to see what a browser plays.
+- **Files stay where they are.** Seenly reads only the file you open and remembers, on this phone
+  only, where you stopped in the last 100.
 - **Recognising.** `TitleParser` reads page titles, addresses and file names, in English,
   Arabic and a few other languages. The library is searched first, which works offline, then
   AniList and Cinemeta. What cannot be looked up offline waits for the next time the app opens.
 - **Doubt.** A name that fits nothing, or two works equally well, becomes a question on Home
-  and in Tracking. The answer is remembered for that name. Every guess can be corrected, which
+  and in Play and track. The answer is remembered for that name. Every guess can be corrected, which
   also takes back the viewing and a title only that guess added.
 - **Left out.** Private tabs, music apps, YouTube and other social sites, clips under two
   minutes, and any app or name the user leaves out.
-- **Limits.** It sees only players that report to Android. Site names and page titles differ,
-  so some episodes will need an answer the first time.
+
+#### Following other apps (own builds only)
+
+Built with `-Pseenly.tracking=true`, the app also follows what browsers, streaming apps and video
+players report to Android. That needs "notification access". Because scam apps misuse it,
+[Google Play Protect blocks](https://developers.google.com/android/play-protect/warning-dev-guidance)
+downloaded apps that can ask for it, whether or not they do, so the released APK is built without it.
+Leave Play Protect on; an own build is installed from a computer with
+[adb](https://developer.android.com/tools/adb). Seenly contains no code that reads notifications, and
+its manifest asks Android (12 and later) to send it none.
 
 ### Backup and privacy
 
@@ -206,29 +214,6 @@ node --test server/test/*.mjs
 3. Install it on a device running Android 8.0 or newer. You may need to allow
    installation from your browser or file manager.
 4. Optionally verify the download against `SHA256SUMS`.
-
-### Two versions
-
-| File | For | Tracking what plays |
-| --- | --- | --- |
-| `seenly-<version>.apk` | every phone | no; episodes are marked by hand |
-| `seenly-<version>-tracking.apk` | installing from a computer | yes |
-
-Both are the same app with the same key. One installs over the other and keeps the library, as long as
-its version is not older.
-
-Tracking needs "notification access". Because scam apps misuse it,
-[Google Play Protect blocks](https://developers.google.com/android/play-protect/warning-dev-guidance) apps
-that can ask for it when they are downloaded with a browser, a messaging app or a file manager. The
-first version is built without it (`-Pseenly.tracking=false`).
-
-Leave Play Protect on. The tracking version is installed from a computer with
-[adb](https://developer.android.com/tools/adb), without a cable on Android 11 and later:
-
-1. Phone and computer use the same Wi-Fi. On the phone, turn on Developer options, then Wireless debugging.
-2. Tap "Pair device with pairing code" and run `adb pair <address:port>` with what it shows.
-3. Run `adb connect <address:port>` with the address on the Wireless debugging page itself.
-4. Run `adb install -r seenly-<version>-tracking.apk`, and turn Wireless debugging off again.
 
 ### Requirements
 
@@ -291,12 +276,12 @@ language switch works offline without Play Core downloads.
 
 The workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) runs for every pull
 request, every push to `main`, and when started by hand. It runs the server tests, the app tests
-and lint, and builds the debug app and both versions of the release app. Then, on `main` only, it looks at `versionName`
+and lint, and builds the debug app and the release app, also with notification access. Then, on `main` only, it looks at `versionName`
 in `app/build.gradle.kts`: a version without a tag is tagged `v<version>` and released with
-`seenly-<version>.apk`, `seenly-<version>-tracking.apk` and `SHA256SUMS`. If any test fails, nothing is released.
+`seenly-<version>.apk` and `SHA256SUMS`. If any test fails, nothing is released.
 
 So a new release is: raise `versionName` and `versionCode`, and merge into `main`. Started by hand
-on another branch, it builds the signed APKs without releasing them.
+on another branch, it builds the signed APK without releasing it.
 
 It needs these repository secrets (Settings > Secrets and variables > Actions). Without the first
 two everything is still tested and built, but nothing is released.
@@ -567,8 +552,7 @@ network calls.
    (2→3), and a table for the account (3→4). All are covered by automated `MigrationTestHelper` tests using
    the exported schemas. Destructive fallback is disabled.
 4. **WorkManager merges normal internal permissions.** Seenly's own manifest
-   requests only `INTERNET` and `POST_NOTIFICATIONS`, and declares one service that
-   runs only after the user gives notification access (Tracking). WorkManager's library
+   requests only `INTERNET` and `POST_NOTIFICATIONS`. WorkManager's library
    manifest adds normal permissions (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`,
    `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`) plus an AndroidX signature
    permission. They are not dangerous/runtime permissions, but they do appear in

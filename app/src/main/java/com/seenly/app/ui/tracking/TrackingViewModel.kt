@@ -9,6 +9,7 @@ import com.seenly.app.domain.model.IgnoredTitle
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.TitleChoice
 import com.seenly.app.domain.model.TrackedVideo
+import com.seenly.app.domain.tracking.SharedPage
 import com.seenly.app.domain.tracking.TitleParser
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,9 +29,10 @@ data class ChoiceRow(
     val posterUrl: String?,
 )
 
-/** The question "What was this?" about one video. */
+/** The question "What was this?" about one video, or about a [page] that was shared. */
 data class Question(
-    val video: TrackedVideo,
+    val video: TrackedVideo? = null,
+    val page: SharedPage? = null,
     val query: String,
     val season: String,
     val episode: String,
@@ -71,6 +73,17 @@ class TrackingViewModel(container: AppContainer) : ViewModel() {
             query = video.detectedTitle,
             season = (video.season ?: video.detectedSeason)?.toString().orEmpty(),
             episode = (video.episode ?: video.detectedEpisode)?.toString().orEmpty(),
+        )
+        lookUp(wait = false)
+    }
+
+    /** A page shared from a browser: it was watched there, so choosing a title marks it as seen. */
+    fun ask(page: SharedPage) {
+        _question.value = Question(
+            page = page,
+            query = page.title,
+            season = page.season?.toString().orEmpty(),
+            episode = page.episode?.toString().orEmpty(),
         )
         lookUp(wait = false)
     }
@@ -121,7 +134,13 @@ class TrackingViewModel(container: AppContainer) : ViewModel() {
         if (question.saving) return
         _question.value = question.copy(saving = true, error = null)
         viewModelScope.launch {
-            val result = tracking.answer(question.video.id, row.choice, question.season.toIntOrNull(), question.episode.toIntOrNull())
+            val season = question.season.toIntOrNull()
+            val episode = question.episode.toIntOrNull()
+            val result = when {
+                question.page != null -> tracking.markSeen(question.page, row.choice, season, episode)
+                question.video != null -> tracking.answer(question.video.id, row.choice, season, episode)
+                else -> return@launch
+            }
             when (result) {
                 is Outcome.Success -> close()
                 is Outcome.Failure -> _question.update { it?.copy(saving = false, error = result.error) }

@@ -29,6 +29,7 @@ import com.seenly.app.domain.tracking.PlaybackReport
 import com.seenly.app.domain.tracking.PlayerSnapshot
 import com.seenly.app.seedMovie
 import com.seenly.app.seedSeries
+import com.seenly.app.domain.tracking.SharedPage
 import com.seenly.app.tracking.PlaybackListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -253,6 +254,51 @@ class TrackingRepositoryTest {
         assertTrue(events().isEmpty())
         assertEquals("it was in the library before", listOf("Dune"), titles())
         assertEquals(WatchStatus.PLAN_TO_WATCH.name, db.progressDao().get(film)!!.status)
+    }
+
+    @Test
+    fun `a file opened on purpose is asked about when its name says little`() = runBlocking {
+        val series = db.seedSeries("Dark")
+        suspend fun open(name: String, minutes: Int) = tracking.report(
+            PlaybackReport(PlayerSnapshot("seenly", name, durationMs = minutes * 60_000L, chosen = true), "stay ${stay++}", minutes * 60.0, listOf(0..minutes * 12)),
+        )
+        assertFalse("a clip", open("VID_2026.mp4", 5))
+        assertTrue(open("01.mkv", 24))
+        assertEquals(TrackedState.REVIEW, videos().single().state)
+        tracking.answer(videos().single().id, TitleChoice.InLibrary(series.mediaId), 1, 1)
+        assertEquals(series.episodeIds[0], events().single().episodeId)
+        assertNull("a bare number means another series next time", db.playbackDao().alias("01"))
+    }
+
+    @Test
+    fun `a downloaded episode of a known series counts without a connection`() = runBlocking {
+        val series = db.seedSeries("Dark")
+        catalog.online = false
+        tracking.report(PlaybackReport(PlayerSnapshot("seenly", "Dark.S01E02.1080p.WEB.x265.mkv", durationMs = 1_500_000, chosen = true), "a", 1300.0, listOf(0..259)))
+        assertEquals(series.episodeIds[1], events().single().episodeId)
+    }
+
+    @Test
+    fun `a shared page is seen once the user says what it is`() = runBlocking {
+        catalog.add(anime("TOUGEN ANKI", "1", 24))
+        val page = SharedPage("org.mozilla.firefox", "TGNK", null, 3)
+        val choice = TitleChoice.FromCatalogue(ProviderId.ANILIST, "1")
+        catalog.online = false
+        assertEquals(AppError.Offline, (tracking.markSeen(page, choice, null, 3) as Outcome.Failure).error)
+        catalog.online = true
+        assertTrue(tracking.markSeen(page, choice, null, 99) is Outcome.Failure)
+        assertTrue("nothing is left behind", videos().isEmpty() && titles().isEmpty())
+        assertTrue(tracking.markSeen(page, choice, null, 3) is Outcome.Success)
+        assertTrue(videos().single().finished)
+        assertEquals(1, events().size)
+        clock.advanceTo(clock.nowMillis() + 60_000)
+        tracking.markSeen(page, choice, null, 3)
+        assertEquals("shared twice, seen once", 1, events().size)
+        // A site that gives every page the same name.
+        tracking.markSeen(page, choice, null, 4)
+        tracking.markSeen(SharedPage("", "", null, null), choice, null, 5)
+        tracking.markSeen(SharedPage("", "", null, null), choice, null, 6)
+        assertEquals(4, events().size)
     }
 
     @Test

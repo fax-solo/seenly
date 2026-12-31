@@ -1,6 +1,7 @@
 package com.seenly.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.domain.model.AppLanguage
 import com.seenly.app.domain.model.AppSettings
 import com.seenly.app.domain.model.ThemeMode
+import com.seenly.app.tracking.Incoming
 import com.seenly.app.ui.navigation.SeenlyRoot
 import com.seenly.app.ui.theme.SeenlyTheme
 
@@ -33,10 +35,24 @@ class MainActivity : AppCompatActivity() {
         (application as SeenlyApp).container.saveToAccountLater()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** A video opened with Seenly, or a page shared to it. */
+    private fun take(intent: Intent) {
+        val from = referrer?.takeIf { it.scheme == "android-app" }?.host
+        Incoming.read(intent, from)?.let { (application as SeenlyApp).container.incoming.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val container = (application as SeenlyApp).container
+        // Opened again from the list of recent apps, Android repeats an old request.
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) take(intent)
 
         setContent {
             val settingsState by container.settingsRepository.settings

@@ -14,6 +14,8 @@ data class PlayerSnapshot(
     val positionMs: Long? = null,
     val speed: Float = 1f,
     val playing: Boolean = false,
+    /** The user opened this file in Seenly, so it is worth a question when its name says little. */
+    val chosen: Boolean = false,
 ) {
     /** Playing on a site where almost nothing is a series or film. */
     val isSocial: Boolean get() = host != null && socialSites.containsMatchIn(host)

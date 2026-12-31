@@ -26,6 +26,7 @@ import com.seenly.app.domain.repository.TrackingRepository
 import com.seenly.app.domain.repository.WatchRepository
 import com.seenly.app.domain.tracking.PlaybackMeter
 import com.seenly.app.domain.tracking.PlaybackReport
+import com.seenly.app.domain.tracking.SharedPage
 import com.seenly.app.domain.tracking.TitleParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -36,6 +37,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import kotlin.math.abs
+import java.util.UUID
 
 /**
  * The same rules as the browser extension's PC app: a video counts once 80% of it was really
@@ -90,7 +92,7 @@ class TrackingRepositoryImpl(
         val found = TitleParser.detect(video.title, video.others, video.host, video.path)
         val name = TitleParser.normalize(found.title)
         if (name.isEmpty()) return null
-        val key = "$name|${found.season ?: ""}|${found.episode ?: ""}"
+        val key = keyOf(name, found.season, found.episode)
         val now = clock.nowMillis()
         return db.withTransaction {
             val known = dao.byKey(key)
@@ -98,6 +100,8 @@ class TrackingRepositoryImpl(
                 // Without an episode number, only something as long as a film is worth looking up.
                 val enough = when {
                     found.episode != null -> report.seconds >= SETTLED_SECONDS
+                    // Opened in Seenly on purpose: ask, unless it is a clip.
+                    video.chosen -> (duration ?: 0.0) >= CHOSEN_SECONDS && report.seconds >= SETTLED_SECONDS
                     duration != null -> duration >= FILM_SECONDS && report.seconds >= FILM_SETTLED_SECONDS
                     else -> report.seconds >= FILM_SECONDS
                 }
@@ -323,34 +327,57 @@ class TrackingRepositoryImpl(
     // ---- The user's answers ----
 
     override suspend fun answer(id: Long, choice: TitleChoice, season: Int?, episode: Int?): Outcome<Unit> =
+        withContext(dispatchers.io) { turn.withLock { place(id, choice, season, episode) } }
+
+    override suspend fun markSeen(page: SharedPage, choice: TitleChoice, season: Int?, episode: Int?): Outcome<Unit> =
         withContext(dispatchers.io) {
             turn.withLock {
-                val row = dao.get(id) ?: return@withLock Outcome.Failure(AppError.Invalid("not_found"))
-                val found = when (choice) {
-                    is TitleChoice.InLibrary -> BroughtIn(choice.mediaId, null, added = false)
-                    is TitleChoice.FromCatalogue -> bringIn(choice.provider, choice.externalId)
-                        ?: return@withLock Outcome.Failure(AppError.Offline)
-                }
-                // A season typed by the user is meant literally.
-                val place = locate(found.mediaId, season ?: found.season, season, episode)
-                if (place == null) {
-                    if (found.added) removeIfUnused(found.mediaId, id)
-                    return@withLock Outcome.Failure(AppError.Invalid("tracking_which_episode"))
-                }
-                val name = TitleParser.normalize(row.title)
-                // Only a season the name itself lacks belongs to the name.
-                val seasonOfName = found.season ?: season.takeIf { row.season == null && it != null && it > 1 }
-                val clean = takeBack(row, keep = found.mediaId)
-                dao.saveAlias(
-                    TitleAliasEntity(name, row.title, found.mediaId, seasonOfName, confirmed = true),
+                val now = clock.nowMillis()
+                val name = TitleParser.normalize(page.title)
+                val key = keyOf(name, page.season, page.episode)
+                val same = dao.byKey(key).takeIf { name.isNotEmpty() }
+                // What was counted before stays as it is: some sites call every page the same.
+                val known = same?.takeIf { it.completedAt == null }
+                val row = (known ?: PlaybackEntity(
+                    videoKey = if (name.isEmpty() || same != null) "$key|${UUID.randomUUID()}" else key,
+                    app = page.app, title = page.title, season = page.season, episode = page.episode,
+                    state = REVIEW, instance = "shared", firstAt = now, lastAt = now,
+                )).copy(
+                    app = page.app, durationSeconds = null, playedSeconds = ALL_OF_IT_SECONDS, ranges = "", lastAt = now,
                 )
-                attach(clean, place, found.added || (row.addedTitle && row.mediaId == found.mediaId))
-                // Other episodes waiting under the same name can be placed now.
-                dao.byState(REVIEW).filter { it.id != id && TitleParser.normalize(it.title) == name }
-                    .forEach { resolve(it, null) }
-                Outcome.Success(Unit)
+                val id = if (known == null) dao.insert(row) else row.id.also { dao.update(row) }
+                val result = place(id, choice, season, episode)
+                // Without a connection, or with a wrong number, it is as if nothing was shared.
+                if (result is Outcome.Failure) if (known == null) dao.delete(id) else dao.update(known)
+                result
             }
         }
+
+    private suspend fun place(id: Long, choice: TitleChoice, season: Int?, episode: Int?): Outcome<Unit> {
+        val row = dao.get(id) ?: return Outcome.Failure(AppError.Invalid("not_found"))
+        val found = when (choice) {
+            is TitleChoice.InLibrary -> BroughtIn(choice.mediaId, null, added = false)
+            is TitleChoice.FromCatalogue -> bringIn(choice.provider, choice.externalId)
+                ?: return Outcome.Failure(AppError.Offline)
+        }
+        // A season typed by the user is meant literally.
+        val place = locate(found.mediaId, season ?: found.season, season, episode)
+        if (place == null) {
+            if (found.added) removeIfUnused(found.mediaId, id)
+            return Outcome.Failure(AppError.Invalid("tracking_which_episode"))
+        }
+        val name = TitleParser.normalize(row.title)
+        // Only a season the name itself lacks belongs to the name.
+        val seasonOfName = found.season ?: season.takeIf { row.season == null && it != null && it > 1 }
+        val clean = takeBack(row, keep = found.mediaId)
+        // "01.mkv" is the first episode of anything, so a bare number is not worth remembering.
+        if (name.any(Char::isLetter)) dao.saveAlias(TitleAliasEntity(name, row.title, found.mediaId, seasonOfName, confirmed = true))
+        attach(clean, place, found.added || (row.addedTitle && row.mediaId == found.mediaId))
+        // Other episodes waiting under the same name can be placed now.
+        dao.byState(REVIEW).filter { it.id != id && TitleParser.normalize(it.title) == name }
+            .forEach { resolve(it, null) }
+        return Outcome.Success(Unit)
+    }
 
     override suspend fun ignore(id: Long) = withContext(dispatchers.io) {
         turn.withLock {
@@ -428,6 +455,9 @@ class TrackingRepositoryImpl(
         private const val SHORTEST_SECONDS = 120.0
         private const val FILM_SECONDS = 3000.0
         private const val SETTLED_SECONDS = 20.0
+        private const val CHOSEN_SECONDS = 600.0
+        /** More than any film: a shared page was watched to the end. */
+        private const val ALL_OF_IT_SECONDS = 36_000.0
         private const val FILM_SETTLED_SECONDS = 300.0
         private const val LOOK_UP_AGAIN_MS = 60_000L
         private const val REWATCH_AFTER_MS = 6 * 3_600_000L
@@ -440,6 +470,8 @@ class TrackingRepositoryImpl(
             Regex("""anime|crunchyroll|hidive|aniwatch|hianime|gogo|zoro|anilist|wakanim|adn""", RegexOption.IGNORE_CASE)
 
         private fun isAnimeSite(host: String?) = host != null && animeSite.containsMatchIn(host)
+
+        private fun keyOf(name: String, season: Int?, episode: Int?) = "$name|${season ?: ""}|${episode ?: ""}"
 
         internal fun write(ranges: List<IntRange>) = ranges.joinToString(",") { "${it.first}-${it.last}" }
         internal fun read(text: String): List<IntRange> = text.split(',').filter { it.isNotEmpty() }.map {

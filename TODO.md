@@ -98,7 +98,7 @@ environment limitations rather than unfinished code.
 ## 6. Privacy, security, and manifest
 
 - [x] App manifest requests only `INTERNET` and `POST_NOTIFICATIONS`
-- [x] Tracking service needs the user's notification access and reads no notifications
+- [x] The released APK cannot ask for notification access (own builds can, and read no notifications)
 - [x] Runtime notification permission flow
 - [x] HTTPS-only network security config; cleartext HTTP blocked
 - [x] Automatic backup and device-transfer rules exclude all app data
@@ -158,9 +158,10 @@ environment limitations rather than unfinished code.
 ## 9. Environment caveats
 
 - [x] On-device installation and launch (Samsung SM-A055F)
-- [x] A version without notification access, which Play Protect does not block for that reason
+- [x] One APK without notification access, which Play Protect does not block for that reason
 - [ ] Installing it from the browser on a real phone (first one: Samsung A05)
-- [ ] Tracking on a real phone: Firefox, Chrome, VLC and a streaming app
+- [ ] Player on a real phone: picture, sound, subtitles, turning the phone, a call, headphones
+- [ ] "Open with" and Share on a real phone: file manager, Firefox, Chrome
 - [ ] Exhaustive manual smoke test of notifications, SAF, RTL, image loading, and
       WorkManager scheduling
 - [ ] Instrumented Compose UI workflow tests (Robolectric repository/workflow

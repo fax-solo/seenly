@@ -27,14 +27,26 @@
   <button id="font" aria-pressed="false">Large text: off</button>
   <button id="offline" aria-pressed="false">Airplane mode: off</button>
   <button id="fresh">Start again with new test data</button>
-  <select id="video" aria-label="Pretend another app plays a video">
-    <option value="">Pretend a video plays…</option>
-    <option value="0">Firefox: Tougen Anki, episode 3</option>
-    <option value="1">VLC file: Blue Box S02E09</option>
-    <option value="2">Chrome: only 30% of Severance S2 E1</option>
-    <option value="3">Chrome: a name it cannot know</option>
-    <option value="4">Netflix app: the film Dune</option>
-    <option value="5">Chrome: a YouTube video</option>
+  <select id="video" aria-label="Pretend another app hands something to Seenly">
+    <option value="">Pretend another app…</option>
+    <optgroup label="Opens a downloaded file with Seenly">
+      <option value="open 0">Blue Box S02E10</option>
+      <option value="open 1">Tougen Anki - 04</option>
+      <option value="open 2">02.mkv, a name that says little</option>
+    </optgroup>
+    <optgroup label="Shares a page to Seenly">
+      <option value="share 0">Tougen Anki, episode 5</option>
+      <option value="share 1">The film Dune</option>
+      <option value="share 2">A page without a title</option>
+    </optgroup>
+    <optgroup label="Plays a video itself (own builds only)">
+      <option value="video 0">Firefox: Tougen Anki, episode 3</option>
+      <option value="video 1">VLC file: Blue Box S02E09</option>
+      <option value="video 2">Chrome: only 30% of Severance S2 E1</option>
+      <option value="video 3">Chrome: a name it cannot know</option>
+      <option value="video 4">Netflix app: the film Dune</option>
+      <option value="video 5">Chrome: a YouTube video</option>
+    </optgroup>
   </select>
   <p>Drag or use the wheel to scroll. Click a field, then type. The browser's Back button works too.</p>
   <p id="speed"></p>
@@ -107,7 +119,7 @@ keys.addEventListener('input', (e) => { if (!e.isComposing) typed(); });
 keys.addEventListener('compositionend', typed);
 history.pushState(1, ''); addEventListener('popstate', () => { history.pushState(1, ''); back(); });
 $('#back').onclick = () => { back(); keys.focus(); };
-$('#video').onchange = (e) => { if (e.target.value) send('video', e.target.value); e.target.value = ''; keys.focus(); };
+$('#video').onchange = (e) => { if (e.target.value) send(...e.target.value.split(' ')); e.target.value = ''; keys.focus(); };
 const toggle = (id, name, on, off) => { toggled.push(() => { $(id).ariaPressed = false; $(id).textContent = `${name}: off`; }); $(id).onclick = () => { const now = $(id).ariaPressed !== 'true'; $(id).ariaPressed = now; $(id).textContent = `${name}: ${now ? 'on' : 'off'}`; send(id.slice(1), now ? on : off); }; };
 toggle('#font', 'Large text', 1.5, 1);
 toggle('#offline', 'Airplane mode', 1, 0);
