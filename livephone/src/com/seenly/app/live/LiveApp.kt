@@ -19,5 +19,6 @@ class LiveApp : SeenlyApp() {
             }.build()
         },
         cloudUrl = System.getProperty("live.accounts").orEmpty(),
+        canTrack = System.getProperty("live.tracking") != "false",
     )
 }

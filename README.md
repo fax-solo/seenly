@@ -20,7 +20,7 @@ backend, analytics service, or cloud sync.
 > test build (`com.seenly.app.debug`): it stays installed beside the new one, and its library
 > moves over with a backup.
 
-**Version:** 1.5.0  
+**Version:** 1.5.1  
 **Package:** `com.seenly.app` (debug builds use `com.seenly.app.debug`)  
 **Minimum Android:** 8.0 / API 26  
 **Compile and target SDK:** 36
@@ -134,6 +134,8 @@ backend, analytics service, or cloud sync.
 
 ### Tracking what plays on the phone
 
+Only in the tracking version of the app, see [Two versions](#two-versions).
+
 You → Tracking. Browsers, streaming apps and video players tell Android what they play, for
 the controls on the lock screen. With the user's permission Seenly follows that, finds the
 title and episode, and marks it as seen once 80% was really played.
@@ -205,11 +207,28 @@ node --test server/test/*.mjs
    installation from your browser or file manager.
 4. Optionally verify the download against `SHA256SUMS`.
 
-Or install over ADB:
+### Two versions
 
-```bash
-adb install -r seenly-1.5.0.apk
-```
+| File | For | Tracking what plays |
+| --- | --- | --- |
+| `seenly-<version>.apk` | every phone | no; episodes are marked by hand |
+| `seenly-<version>-tracking.apk` | installing from a computer | yes |
+
+Both are the same app with the same key. One installs over the other and keeps the library, as long as
+its version is not older.
+
+Tracking needs "notification access". Because scam apps misuse it,
+[Google Play Protect blocks](https://developers.google.com/android/play-protect/warning-dev-guidance) apps
+that can ask for it when they are downloaded with a browser, a messaging app or a file manager. The
+first version is built without it (`-Pseenly.tracking=false`).
+
+Leave Play Protect on. The tracking version is installed from a computer with
+[adb](https://developer.android.com/tools/adb), without a cable on Android 11 and later:
+
+1. Phone and computer use the same Wi-Fi. On the phone, turn on Developer options, then Wireless debugging.
+2. Tap "Pair device with pairing code" and run `adb pair <address:port>` with what it shows.
+3. Run `adb connect <address:port>` with the address on the Wireless debugging page itself.
+4. Run `adb install -r seenly-<version>-tracking.apk`, and turn Wireless debugging off again.
 
 ### Requirements
 
@@ -272,12 +291,12 @@ language switch works offline without Play Core downloads.
 
 The workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) runs for every pull
 request, every push to `main`, and when started by hand. It runs the server tests, the app tests
-and lint, and builds the debug and the release app. Then, on `main` only, it looks at `versionName`
+and lint, and builds the debug app and both versions of the release app. Then, on `main` only, it looks at `versionName`
 in `app/build.gradle.kts`: a version without a tag is tagged `v<version>` and released with
-`seenly-<version>.apk` and `SHA256SUMS`. If any test fails, nothing is released.
+`seenly-<version>.apk`, `seenly-<version>-tracking.apk` and `SHA256SUMS`. If any test fails, nothing is released.
 
 So a new release is: raise `versionName` and `versionCode`, and merge into `main`. Started by hand
-on another branch, it builds the signed APK without releasing it.
+on another branch, it builds the signed APKs without releasing them.
 
 It needs these repository secrets (Settings > Secrets and variables > Actions). Without the first
 two everything is still tested and built, but nothing is released.

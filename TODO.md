@@ -158,6 +158,8 @@ environment limitations rather than unfinished code.
 ## 9. Environment caveats
 
 - [x] On-device installation and launch (Samsung SM-A055F)
+- [x] A version without notification access, which Play Protect does not block for that reason
+- [ ] Installing it from the browser on a real phone (first one: Samsung A05)
 - [ ] Tracking on a real phone: Firefox, Chrome, VLC and a streaming app
 - [ ] Exhaustive manual smoke test of notifications, SAF, RTL, image loading, and
       WorkManager scheduling

@@ -1,7 +1,7 @@
 name: Test, build and release
 
 # Every pull request and every push to main is tested and built. When main holds a version that has
-# no release yet (versionName in app/build.gradle.kts), it is tagged and released with its APK.
+# no release yet (versionName in app/build.gradle.kts), it is tagged and released with its two APKs.
 on:
   push:
     branches: [main]
@@ -48,6 +48,9 @@ jobs:
           - name: Build
             tasks: ":app:assembleDebug :app:assembleRelease"
             report: app/build/outputs/apk
+          - name: Build without tracking
+            tasks: ":app:assembleRelease -Pseenly.tracking=false"
+            report: app/build/outputs/apk
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -63,7 +66,7 @@ jobs:
           "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - run: chmod +x ./gradlew && ./gradlew ${{ matrix.tasks }} --stacktrace
       - name: Keep the report
-        if: failure() || matrix.name == 'Build'
+        if: failure() || startsWith(matrix.name, 'Build')
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
@@ -96,7 +99,7 @@ jobs:
           if [ -z "$SIGNING_KEY" ] || [ -z "$SIGNING_PROPERTIES" ]; then
             echo "::warning::Not released: the secrets SIGNING_KEY and SIGNING_PROPERTIES are missing (see README, Releases)."
           elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::notice::A trial on another branch: the signed APK is built, but not released."
+            echo "::notice::A trial on another branch: the signed APKs are built, but not released."
             build=yes
           elif [ -n "$released" ]; then
             echo "::notice::v$version is already released. Raise versionName and versionCode for a new release."
@@ -112,7 +115,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build the signed APK
+      - name: Build the signed APKs
         if: steps.plan.outputs.build == 'yes'
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
@@ -133,18 +136,27 @@ jobs:
 
           # The configuration cache would write the password to disk.
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace \
-            "-Pseenly.signing=$signing/signing.properties" "-Pseenly.cloud=$SEENLY_CLOUD"
-
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/seenly-$VERSION.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "dist/seenly-$VERSION.apk"
-          (cd dist && sha256sum "seenly-$VERSION.apk" > SHA256SUMS)
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          build() { # tracking, file name
+            ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace "-Pseenly.tracking=$1" \
+              "-Pseenly.signing=$signing/signing.properties" "-Pseenly.cloud=$SEENLY_CLOUD"
+            cp app/build/outputs/apk/release/app-release.apk "dist/$2"
+            "$tools/apksigner" verify --print-certs "dist/$2"
+          }
+          build true "seenly-$VERSION-tracking.apk"
+          build false "seenly-$VERSION.apk"
+
+          # Play Protect blocks a downloaded app that can ask for notification access.
+          asks() { "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$1" > "$RUNNER_TEMP/manifest.txt" && grep -q BIND_NOTIFICATION_LISTENER_SERVICE "$RUNNER_TEMP/manifest.txt"; }
+          asks "dist/seenly-$VERSION-tracking.apk" || { echo "::error::The tracking version cannot track"; exit 1; }
+          if asks "dist/seenly-$VERSION.apk"; then echo "::error::The version for every phone still asks for notification access"; exit 1; fi
+          (cd dist && sha256sum ./*.apk > SHA256SUMS)
 
       - if: steps.plan.outputs.build == 'yes'
         uses: actions/upload-artifact@v4
         with:
-          name: Signed APK
+          name: Signed APKs
           path: dist/*
           if-no-files-found: error
           retention-days: 14
@@ -156,8 +168,12 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          Download \`seenly-$VERSION.apk\` on a phone with Android 8.0 or newer and open it.
-          It updates an installed Seenly and keeps the library. \`SHA256SUMS\` is for checking the download.
+          **\`seenly-$VERSION.apk\`** is for every phone with Android 8.0 or newer: download it there and open it.
+
+          \`seenly-$VERSION-tracking.apk\` also notices what plays on the phone. That needs notification access, and
+          Play Protect blocks downloaded apps that can ask for it. See "Two versions" in the README for installing it.
+
+          Either one updates an installed Seenly and keeps the library. \`SHA256SUMS\` is for checking the download.
           NOTES
           gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Seenly $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

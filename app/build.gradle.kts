@@ -15,6 +15,10 @@ val signingFile = File(
         ?: "${System.getProperty("user.home")}/Seenly-signing/signing.properties",
 )
 
+// Tracking what plays needs notification access. Play Protect blocks a downloaded app that can ask
+// for it, on every phone. With -Pseenly.tracking=false the app is built without it (see README, "Two versions").
+val tracking = providers.gradleProperty("seenly.tracking").orNull != "false"
+
 android {
     namespace = "com.seenly.app"
     compileSdk = 36
@@ -23,13 +27,14 @@ android {
         applicationId = "com.seenly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // The account server. Empty until it is online; the Account page is then left out.
         buildConfigField("String", "CLOUD_URL", "\"${providers.gradleProperty("seenly.cloud").orNull.orEmpty()}\"")
+        buildConfigField("boolean", "TRACKING", "$tracking")
     }
 
     signingConfigs {
@@ -96,6 +101,9 @@ android {
         // MigrationTestHelper reads schemas from the app assets under Robolectric.
         // Keep them debug-only so release artifacts stay clean.
         getByName("debug").assets.srcDir("$projectDir/schemas")
+        if (!tracking) {
+            for (type in listOf("debug", "release")) getByName(type).manifest.srcFile("src/withoutTracking/AndroidManifest.xml")
+        }
     }
 
     lint {

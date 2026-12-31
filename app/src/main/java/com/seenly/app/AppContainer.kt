@@ -84,6 +84,8 @@ class AppContainer(
     httpClient: () -> OkHttpClient = ::defaultOkHttpClient,
     /** Where accounts live. Empty: this build has no server, and accounts are not offered. */
     cloudUrl: String = BuildConfig.CLOUD_URL,
+    /** False in the version for every phone, which cannot have notification access. */
+    val canTrack: Boolean = BuildConfig.TRACKING,
 ) {
 
     val appContext: android.content.Context get() = application.applicationContext
