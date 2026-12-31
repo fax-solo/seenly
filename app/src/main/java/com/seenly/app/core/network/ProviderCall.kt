@@ -17,19 +17,24 @@ suspend fun <T> rateLimitedCall(
     maxAttempts: Int = 3,
     block: suspend () -> T,
 ): T = withContext(dispatchers.io) {
-    limiter.acquire()
-    try {
-        withRetry(maxAttempts = maxAttempts) { block() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: HttpException) {
-        throw e.toProviderException()
-    } catch (e: SerializationException) {
-        throw ProviderException.Parse(e.message, e)
-    } catch (e: IOException) {
-        throw ProviderException.Offline(e)
-    } catch (e: Exception) {
-        throw ProviderException.Unknown(e)
+    // Named inside the loop: only errors it knows are tried again.
+    withRetry(maxAttempts = maxAttempts, maxDelayMillis = 5_000) {
+        limiter.acquire()
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderException) {
+            throw e
+        } catch (e: HttpException) {
+            throw e.toProviderException()
+        } catch (e: SerializationException) {
+            throw ProviderException.Parse(e.message, e)
+        } catch (e: IOException) {
+            throw ProviderException.Offline(e)
+        } catch (e: Exception) {
+            throw ProviderException.Unknown(e)
+        }
     }
 }
 

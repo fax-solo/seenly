@@ -16,11 +16,11 @@ backend, analytics service, or cloud sync.
 [Report a bug](https://github.com/fax-solo/seenly/issues)
 
 > [!NOTE]
-> GitHub Releases currently provide a debug-signed APK
-> (`com.seenly.app.debug`) for sideloading and testing. Production release
-> signing is not configured yet.
+> From 1.5.0 on, GitHub Releases provide a signed APK (`com.seenly.app`). Version 1.1.0 was a
+> test build (`com.seenly.app.debug`): it stays installed beside the new one, and its library
+> moves over with a backup.
 
-**Version:** 1.1.0  
+**Version:** 1.5.0  
 **Package:** `com.seenly.app` (debug builds use `com.seenly.app.debug`)  
 **Minimum Android:** 8.0 / API 26  
 **Compile and target SDK:** 36
@@ -31,17 +31,20 @@ backend, analytics service, or cloud sync.
 
 ### Library and tracking
 
+- The bar at the bottom (Home, Library, Discover, You) stays on every page and marks where
+  you are. A tab opens where you left it; tapping the open tab goes to its first page, then
+  to the top.
 - Home opens on the next episode with a one-tap "Mark as seen" and Undo, then what
-  else you are watching and the next 7 days. Both parts under the next episode can
-  be hidden in Settings.
+  else you are watching, the next 7 days and what you planned. The parts under the next
+  episode can be hidden in Settings.
 - Discover opens on a swipeable recommendation deck. Swiping towards "Plan to
-  watch" adds the title, swiping the other way dismisses it permanently, and "I have
-  already seen it" adds it as seen on its original air dates. "See all suggestions"
-  lists every candidate.
+  watch" adds the title, swiping the other way dismisses it permanently, and "Already
+  seen" adds it as seen on its original air dates. "View all" lists every candidate.
 - Library shelves by status, and a grid with search, type/category/status/genre filters, minimum rating,
   release-year filters, and six sort orders.
-- Detail screens for titles, seasons, and episodes, with progress, next-episode
-  calculation, quick actions, related titles, provider metadata, and external
+- A title page with the next episode on top and three tabs: Episodes, About (story, trailer,
+  where to watch, cast, related titles) and Activity (review, rewatches, history), with
+  quick actions, related titles, provider metadata, and external
   ratings (IMDb and Rotten Tomatoes for films/series; MyAnimeList as well for
   anime).
 - Watch status: plan to watch, watching, on hold, dropped, completed; plus
@@ -88,13 +91,20 @@ backend, analytics service, or cloud sync.
   multi-cour anime imports as one title instead of one entry per cour.
 - Cinemeta (Stremio's IMDb mirror, no key required) for movie and series search,
   trending, genre browse, details, IMDb ratings, and real episode titles.
+- TMDB, only when signed in to an account: exact dates, cast, trailers, where to watch by country
+  (offers from JustWatch), and descriptions in Arabic where they exist. The key stays on the server
+  (`server/src/tmdb.js`), which passes on only the questions the app asks. Without an account, or when
+  TMDB does not answer, Cinemeta and TVmaze do the work.
 - TVmaze (no key required) as a series companion/fallback with full season and
   episode listings plus IMDb cross-references.
 - Jikan (no key required) as the secondary anime search/seasonal fallback and
   the source of episode titles and MyAnimeList scores.
 - External ratings: IMDb from Cinemeta, MyAnimeList from Jikan with a public
-  MyAnimeList page fallback, and a best-effort Rotten Tomatoes Tomatometer
-  scrape from public pages. Lookups run concurrently, are rate-limited and
+  MyAnimeList page fallback, and Rotten Tomatoes from the title's own
+  public page. Wikidata gives its address by IMDb, AniList, MyAnimeList or TMDB number; otherwise
+  it is made from the title and believed only when the name and the year agree. The search page is
+  not used, because their robots.txt asks programs not to. Without critics the audience score is
+  shown, and named so. Lookups run concurrently, are rate-limited and
   cached, and never fail an import. A missing rating stays unknown rather than
   being guessed.
 - Discover has category chips only; no provider/source picker and no API-key
@@ -111,7 +121,7 @@ backend, analytics service, or cloud sync.
 
 - Jetpack Compose and Material 3 with a cinematic dark-first palette and amber
   accent; light, dark, and system modes are persisted.
-- Full English and Arabic resource sets (423 keys each), RTL support, and an
+- Full English and Arabic resource sets (526 keys each), RTL support, and an
   in-app language override persisted in DataStore. Dates, numbers, weekday and
   month names, notification channel names, and notification bodies follow the
   app language configuration rather than the raw system default locale.
@@ -122,6 +132,27 @@ backend, analytics service, or cloud sync.
   "finished" notification (event-driven, with its own toggle) and an in-app
   confirmation snackbar. No push service or account is used.
 
+### Tracking what plays on the phone
+
+You → Tracking. Browsers, streaming apps and video players tell Android what they play, for
+the controls on the lock screen. With the user's permission Seenly follows that, finds the
+title and episode, and marks it as seen once 80% was really played.
+
+- **Permission.** Android ties this to "notification access". Seenly contains no code that
+  reads notifications, and its manifest asks Android (12 and later) to send it none. On
+  Android 13 and later an APK that did not come from a store first needs App info → ⋮ →
+  "Allow restricted settings".
+- **Recognising.** `TitleParser` reads page titles, addresses and file names, in English,
+  Arabic and a few other languages. The library is searched first, which works offline, then
+  AniList and Cinemeta. What cannot be looked up offline waits for the next time the app opens.
+- **Doubt.** A name that fits nothing, or two works equally well, becomes a question on Home
+  and in Tracking. The answer is remembered for that name. Every guess can be corrected, which
+  also takes back the viewing and a title only that guess added.
+- **Left out.** Private tabs, music apps, YouTube and other social sites, clips under two
+  minutes, and any app or name the user leaves out.
+- **Limits.** It sees only players that report to Android. Site names and page titles differ,
+  so some episodes will need an answer the first time.
+
 ### Backup and privacy
 
 - Versioned JSON backup through the Storage Access Framework.
@@ -131,10 +162,36 @@ backend, analytics service, or cloud sync.
   episodes, list memberships, and watch events are deduplicated.
 - Replace mode preserves backup IDs so relationships remain intact, and only
   removes data in the app's own database.
-- No backend, Firebase, Supabase, ads, analytics, crash reporting, accounts, or
-  cloud sync. No network logging or analytics SDK is included.
+- No Firebase, Supabase, ads, analytics, or crash reporting. No network logging or
+  analytics SDK is included.
 - Automatic Android backup and device-to-device transfer are explicitly disabled.
-  Users move their own data with the app's export/import flow.
+  Users move their own data with the app's export/import flow, or with an account.
+
+### Optional account
+
+A build without a server address does not show the Account page.
+
+- Sign-in is a name and a password, without an email address. A recovery code, shown once, is
+  the only way back in after a forgotten password.
+- Saved: titles, viewings, ratings, reviews, lists, goals, and the names Tracking learned.
+  Private notes only when switched on. Not saved: what is playing, or pages visited.
+- The phone keeps the whole library and works offline. It remembers what it last agreed on
+  with the account, so changes from two phones are combined and deleted things stay deleted.
+- The password never leaves the phone; the server keeps only a scrambled form of a key made
+  from it. Whoever runs the server can technically read what is saved, and the app says so.
+- Download everything, sign out everywhere, or delete the account from the same page.
+
+The server is in `server/` (a Cloudflare Worker with a D1 database). It runs on this computer
+without Cloudflare, with Node.js 22.13 or later and nothing to install:
+
+```bash
+node server/local.mjs         # http://127.0.0.1:4760, this computer only
+node --test server/test/*.mjs
+```
+
+`-Pseenly.cloud=https://...` gives the app its server address. The server is online since
+2026-12-31; upload changes from `server/` with `npx wrangler deploy`. It accepts at most
+`MAX_ACCOUNTS` accounts (25, in `wrangler.toml`) and keeps no request logs.
 
 ---
 
@@ -143,7 +200,7 @@ backend, analytics service, or cloud sync.
 ### Install from GitHub Releases
 
 1. Open [Releases](https://github.com/fax-solo/seenly/releases/latest).
-2. Download `seenly-<version>-debug.apk`.
+2. Download `seenly-<version>.apk`.
 3. Install it on a device running Android 8.0 or newer. You may need to allow
    installation from your browser or file manager.
 4. Optionally verify the download against `SHA256SUMS`.
@@ -151,11 +208,8 @@ backend, analytics service, or cloud sync.
 Or install over ADB:
 
 ```bash
-adb install -r seenly-1.1.0-debug.apk
+adb install -r seenly-1.5.0.apk
 ```
-
-The release APK is debug-signed and uses the `com.seenly.app.debug` package id.
-It can be installed alongside a production-signed build later.
 
 ### Requirements
 
@@ -169,8 +223,8 @@ Create `local.properties` if it does not already exist:
 sdk.dir=/path/to/Android/Sdk
 ```
 
-No API keys are required. Every metadata provider used by Discover (AniList,
-Cinemeta, TVmaze, Jikan) is credential-free; Rotten Tomatoes ratings are read
+The app needs no API keys. AniList, Cinemeta, TVmaze and Jikan are credential-free, and the
+server holds the one for TMDB; Rotten Tomatoes ratings are read
 best-effort from public pages.
 
 ### Commands
@@ -194,34 +248,45 @@ Install it on a connected device:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The APK is debug-signed. Configure a release keystore and release signing before
-distribution; no release-signed artifact is included. App bundles disable
+### Signing
+
+`./gradlew :app:assembleRelease` builds the small, shrunken app. It is signed when
+`Seenly-signing/signing.properties` exists in the user's home folder, or at the path given with
+`-Pseenly.signing=<file>`; otherwise the build is unsigned.
+
+```properties
+storeFile=seenly.jks
+keyAlias=seenly
+password=...
+```
+
+The key never belongs in the repository. Android accepts an update only when it is signed with the
+same key, so keep a copy somewhere safe. The release app (`com.seenly.app`) installs next to the
+debug app, named "Seenly Test"; move the library over with a backup.
+
+App bundles disable
 language splitting so English and Arabic always travel together and the in-app
 language switch works offline without Play Core downloads.
 
-### Continuous integration and releases
+### Releases
 
-The workflow at
-[`.github/workflows/android.yml`](.github/workflows/android.yml) runs on every
-push to `main`, every pull request, manual dispatches, and `v*` tags. It:
+The workflow [`.github/workflows/android.yml`](.github/workflows/android.yml) runs for every pull
+request, every push to `main`, and when started by hand. It runs the server tests, the app tests
+and lint, and builds the debug and the release app. Then, on `main` only, it looks at `versionName`
+in `app/build.gradle.kts`: a version without a tag is tagged `v<version>` and released with
+`seenly-<version>.apk` and `SHA256SUMS`. If any test fails, nothing is released.
 
-1. Sets up JDK 17 and Android SDK 36.
-2. Runs the JVM/Robolectric test suite.
-3. Runs Android lint.
-4. Builds the debug APK.
-5. Uploads the APK and `SHA256SUMS` as a workflow artifact.
-6. For a `v*` tag, publishes a GitHub Release with both files attached.
+So a new release is: raise `versionName` and `versionCode`, and merge into `main`. Started by hand
+on another branch, it builds the signed APK without releasing it.
 
-Create a release by pushing a matching tag:
+It needs these repository secrets (Settings > Secrets and variables > Actions). Without the first
+two everything is still tested and built, but nothing is released.
 
-```bash
-git tag v1.1.0
-git push origin v1.1.0
-```
-
-The existing workflow publishes the debug-signed APK. Add a private release
-keystore and signing configuration before distributing a production-signed
-build.
+| Secret | Content |
+| --- | --- |
+| `SIGNING_KEY` | `seenly.jks`, as base64 |
+| `SIGNING_PROPERTIES` | the text of `signing.properties` |
+| `SEENLY_CLOUD` | optional: the address of the account server; without it there is no Account page |
 
 ### Build memory note
 
@@ -237,12 +302,16 @@ memory, stop other Gradle/Kotlin daemons before running tests or lint.
 | --- | --- | --- |
 | AniList | Not required | Anime search, trending, seasonal, details, airing dates, relations, franchise grouping |
 | Cinemeta | Not required | Movie/series search, trending, genre browse, details, IMDb ratings, episode titles |
+| TMDB | On the server | With an account: series and films, dates, cast, trailers, where to watch |
 | TVmaze | Not required | Series search/details fallback, full season/episode listings, IMDb ids |
 | Jikan | Not required | Secondary anime source, episode titles, MyAnimeList scores |
 | MyAnimeList | Not required | Public-page score fallback when Jikan is unavailable |
-| Rotten Tomatoes | Not required | Best-effort public Tomatometer scrape for films and series |
+| Rotten Tomatoes | Not required | Public title page: critics, or else the audience, for films, series and anime |
+| Wikidata | Not required | The address of that page |
 
-- Server-side API keys do not exist in this app and no credential UI is shown.
+- The TMDB key is never in the app or the repository. The localhost phone reads it from
+  `Seenly-signing/tmdb.txt` in your user folder; on Cloudflare it is a secret (`TMDB_TOKEN`).
+- TMDB allows its data to be kept for 6 months, so titles from it are fetched again after 5.
 - Provider calls use HTTPS only. Cleartext HTTP is blocked by
   `network_security_config.xml`.
 - Discover requires network access. Library, lists, goals, stats, reviews,
@@ -299,15 +368,22 @@ shows it at phone size, 375x812. Click, drag or use the wheel to scroll, type in
 fields, and use Esc or the browser's Back button for Back. When a file in `app/src/main`
 changes, the page updates by itself. Only this computer can open it.
 
-- It needs Java 17 and Node.js. It installs nothing.
+- It needs Java 17 and Node.js 22.13 or later. It installs nothing.
 - The library is made-up test data and starts fresh each time. Discover asks the same
-  public catalogues as the app; there are no accounts.
+  public catalogues as the app.
+- Accounts made there are saved only on this computer, in `build/server/accounts.db`.
 - `livephone/` is not part of the app. `live.init.gradle` adds it to the unit-test
   classes only when `start.mjs` builds, so an APK never contains it.
+- "Large text" and "Airplane mode" next to the phone show the app with big letters and
+  without internet.
 - `LIVEPHONE_DENSITY=2` gives a sharper but slower picture. `LIVEPHONE_PORT` changes the
   port.
 
-**Still needs a real phone:** installing and updating the APK, real notifications and
+The list "Pretend a video plays…" next to the phone acts as a browser or player that plays a
+whole episode in 12 seconds, to try Tracking.
+
+**Still needs a real phone:** following real players (Firefox, Chrome, VLC, streaming apps),
+installing and updating the APK, real notifications and
 permission questions, reminders and other background work, the phone's own keyboard and
 back gesture, file pickers, status-bar and camera-cutout spacing, pairing with the PC over
 Wi-Fi, battery use, and real speed.
@@ -322,9 +398,9 @@ MainActivity
      -> screen composables + per-screen ViewModels
         -> repository interfaces (domain/repository)
            -> Room-backed implementations (data/repository)
-           -> Room database (SQLite, schema v2)
+           -> Room database (SQLite, schema v5)
            -> provider adapters (AniList / Cinemeta / TVmaze / Jikan)
-           -> Rotten Tomatoes rating scraper
+           -> Rotten Tomatoes title pages (found with Wikidata)
            -> DataStore settings
            -> SAF backup/restore
            -> Coil image loader
@@ -345,8 +421,8 @@ Key decisions:
 - **Provider-ID identity.** A title is linked to an external title by
   `(provider, externalId)`. Exact title/type matching is a separate, explicit
   operation and never uses fuzzy matching.
-- **No destructive migrations.** Schema v2 adds external-rating columns and is
-  reached through an explicit 1→2 Room migration. Schemas are committed under
+- **No destructive migrations.** Schema v2 adds external-rating columns and v3 adds the
+  two tracking tables, each through an explicit Room migration. Schemas are committed under
   `app/schemas`. `fallbackToDestructiveMigration` is not used.
 - **Transactions.** Imports, season completion, progress refresh, and other
   multi-row operations run in Room transactions.
@@ -379,9 +455,11 @@ Key decisions:
 - seasons, episodes, progress, and full watch-event history
 - lists and list items
 - goals
+- the names Tracking learned
 
 Excluded on purpose:
 
+- the videos Tracking noticed (what was seen is in the watch history)
 - app settings and credentials (none are required)
 - image cache and remote-response cache
 - WorkManager state
@@ -400,8 +478,9 @@ The project was verified locally with JDK 17 and installed/launched on a
 physical Samsung SM-A055F:
 
 ```text
-./gradlew :app:testDebugUnitTest   -> 134 tests, 0 failures
-./gradlew :app:lintDebug           -> no lint errors (46 advisory warnings)
+./gradlew :app:testDebugUnitTest   -> 218 tests, 0 failures
+./gradlew :app:lintDebug           -> no lint errors (28 advisory warnings)
+node --test server/test/*.mjs       -> 21 tests, 0 failures
 ./gradlew :app:assembleDebug       -> build successful
 ```
 
@@ -412,6 +491,12 @@ Test coverage includes:
   replace relationships, rating-grid validation
 - Room integrity: foreign keys, provider uniqueness, schema version, and the
   automated 1→2 ratings migration
+- accounts: two pretend phones with one account, through offline periods, a cut connection,
+  deletions, a restored backup, and a new password
+- the server: sign-in, limits, two phones at once, and tries to read other people's data
+- the main path on the real screens: search, add, mark as seen, undo, with a
+  stand-in for the internet
+- specials: they neither finish a series nor keep it from finishing
 - watch repository: duplicate taps, season watch, watch-up-to, rewatch, reset,
   movie completion, manual status changes (including upcoming titles with no
   episodes), bulk list completion, and completion marking every known episode
@@ -442,11 +527,12 @@ network calls.
 2. **No instrumented Compose UI tests.** Screens are compiled and their
    repositories/workflow logic are tested under Robolectric, but end-to-end UI
    automation was not run.
-3. **Schema v2 has one migration.** The 1→2 migration adds five nullable rating
-   columns and is covered by an automated `MigrationTestHelper` test using the
-   exported schemas. Destructive fallback is disabled.
+3. **Migrations only add.** Five nullable rating columns (1→2), two tracking tables
+   (2→3), and a table for the account (3→4). All are covered by automated `MigrationTestHelper` tests using
+   the exported schemas. Destructive fallback is disabled.
 4. **WorkManager merges normal internal permissions.** Seenly's own manifest
-   declares only `INTERNET` and `POST_NOTIFICATIONS`. WorkManager's library
+   requests only `INTERNET` and `POST_NOTIFICATIONS`, and declares one service that
+   runs only after the user gives notification access (Tracking). WorkManager's library
    manifest adds normal permissions (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`,
    `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`) plus an AndroidX signature
    permission. They are not dangerous/runtime permissions, but they do appear in
@@ -456,23 +542,21 @@ network calls.
 6. **Backup is unencrypted JSON.** It intentionally excludes settings,
    credentials, and image caches. The user is responsible for storing exports
    securely.
-7. **Provider availability is external.** AniList, Cinemeta, TVmaze, Jikan,
+7. **Provider availability is external.** AniList, TMDB, Cinemeta, TVmaze, Jikan,
    Rotten Tomatoes, and image CDNs can change or rate-limit. Metadata is optional;
    personal data remains local.
 8. **No streaming links or downloads.** Seenly tracks viewing; it does not host,
    stream, download, or scrape media.
-9. **Debug artifact only.** The included APK is debug-signed and intended for
-   local testing.
-10. **Count strings use single plural forms.** English/Arabic translations are
-    complete, but Android quantity (`plurals`) resources are not used for every
-    count string; lint reports `PluralsCandidate` advisories.
+9. **Not in an app store.** The APK comes from GitHub Releases, and the app does not update itself.
 
 ---
 
 ## Attribution
 
-Metadata and images are provided by AniList, Cinemeta (IMDb), TVmaze, and Jikan.
-Rotten Tomatoes Tomatometer values are read best-effort from public pages;
+Metadata and images are provided by AniList, TMDB, Cinemeta (IMDb), TVmaze, and Jikan.
+This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved
+by TMDB. Where-to-watch offers come from JustWatch.
+Rotten Tomatoes scores are read best-effort from public pages, without an agreement with them;
 MyAnimeList scores come from Jikan when available and a public MyAnimeList page
 fallback otherwise. This product is not endorsed or certified by any of these
 services. All metadata remains subject to the respective provider's terms and

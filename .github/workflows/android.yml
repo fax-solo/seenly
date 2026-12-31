@@ -1,114 +1,163 @@
-name: Android CI
+name: Test, build and release
 
+# Every pull request and every push to main is tested and built. When main holds a version that has
+# no release yet (versionName in app/build.gradle.kts), it is tagged and released with its APK.
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: android-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-${{ github.ref }}
+  # A release is never stopped halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Test, lint, build, and release
+  server:
+    name: Account server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      # The tests need Node's built-in SQLite.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: node --test server/test/*.mjs
+
+  app:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: App tests
+            tasks: ":app:testDebugUnitTest"
+            report: app/build/reports/tests
+          - name: Lint
+            tasks: ":app:lintDebug"
+            report: app/build/reports/lint-results-debug.html
+          # Without the key, so this also works for pull requests of others.
+          - name: Build
+            tasks: ":app:assembleDebug :app:assembleRelease"
+            report: app/build/outputs/apk
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
           cache: gradle
-
-      # GitHub's Ubuntu runner already includes the Android SDK. Installing
-      # through a separate setup action replaces the preinstalled command-line
-      # tools and can fail on license prompts, so use the runner SDK directly.
+      # The runner has the Android SDK; only this app's version of it may be missing.
       - name: Install Android SDK packages
-        shell: bash
         run: |
-          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - run: chmod +x ./gradlew && ./gradlew ${{ matrix.tasks }} --stacktrace
+      - name: Keep the report
+        if: failure() || matrix.name == 'Build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.report }}
+          retention-days: 14
+
+  release:
+    name: Release
+    needs: [server, app]
+    # Pull requests never come near the signing key.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Decide what to do
+        id: plan
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
+        run: |
+          version="$(sed -nE 's/^ *versionName = "([0-9A-Za-z.-]+)".*/\1/p' app/build.gradle.kts)"
+          [ -n "$version" ] || { echo "::error::No versionName in app/build.gradle.kts"; exit 1; }
+          released="$(git ls-remote --tags origin "refs/tags/v$version")"
+          build=no
+          publish=no
+          if [ -z "$SIGNING_KEY" ] || [ -z "$SIGNING_PROPERTIES" ]; then
+            echo "::warning::Not released: the secrets SIGNING_KEY and SIGNING_PROPERTIES are missing (see README, Releases)."
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::notice::A trial on another branch: the signed APK is built, but not released."
+            build=yes
+          elif [ -n "$released" ]; then
+            echo "::notice::v$version is already released. Raise versionName and versionCode for a new release."
+          else
+            build=yes
+            publish=yes
+          fi
+          { echo "version=$version"; echo "build=$build"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
+      - if: steps.plan.outputs.build == 'yes'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build the signed APK
+        if: steps.plan.outputs.build == 'yes'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PROPERTIES: ${{ secrets.SIGNING_PROPERTIES }}
+          # Optional. Without it the app has no Account page.
+          SEENLY_CLOUD: ${{ secrets.SEENLY_CLOUD }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
+          signing="$RUNNER_TEMP/signing"
+          trap 'rm -rf "$signing"' EXIT
+          (umask 077; mkdir -p "$signing"; printf '%s\n' "$SIGNING_PROPERTIES" > "$signing/signing.properties")
+          store="$(sed -nE 's/^storeFile=([A-Za-z0-9._-]+)\r?$/\1/p' "$signing/signing.properties")"
+          printf '%s' "$SIGNING_KEY" | base64 -di > "$signing/${store:?storeFile is missing in SIGNING_PROPERTIES}"
 
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+          # The configuration cache would write the password to disk.
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace \
+            "-Pseenly.signing=$signing/signing.properties" "-Pseenly.cloud=$SEENLY_CLOUD"
 
-      - name: Run lint
-        run: ./gradlew :app:lintDebug --stacktrace
-
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Prepare installable APK
-        id: apk
-        shell: bash
-        run: |
-          set -euo pipefail
-          metadata="app/build/outputs/apk/debug/output-metadata.json"
-          version="$(python3 -c "import json; print(json.load(open('$metadata'))['elements'][0]['versionName'])")"
-          apk_name="seenly-${version}-debug.apk"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/${apk_name}"
-          (cd dist && sha256sum "$apk_name" > SHA256SUMS)
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "apk_name=${apk_name}" >> "$GITHUB_OUTPUT"
+          cp app/build/outputs/apk/release/app-release.apk "dist/seenly-$VERSION.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "dist/seenly-$VERSION.apk"
+          (cd dist && sha256sum "seenly-$VERSION.apk" > SHA256SUMS)
 
-      - name: Upload build artifact
+      - if: steps.plan.outputs.build == 'yes'
         uses: actions/upload-artifact@v4
         with:
-          name: seenly-debug-apk
+          name: Signed APK
           path: dist/*
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          name: Seenly ${{ steps.apk.outputs.version }}
-          body: |
-            ## Seenly ${{ steps.apk.outputs.version }}
-
-            A local-first anime, cartoon, TV series, and movie tracker built with
-            Kotlin and Jetpack Compose.
-
-            ### Download
-
-            - `${{ steps.apk.outputs.apk_name }}`
-            - `SHA256SUMS`
-
-            ### Install
-
-            ```bash
-            adb install -r ${{ steps.apk.outputs.apk_name }}
-            ```
-
-            > [!IMPORTANT]
-            > This GitHub Release contains a debug-signed APK
-            > (`com.seenly.app.debug`) for sideloading and testing. Production
-            > release signing is not configured yet.
-          files: |
-            dist/*.apk
-            dist/SHA256SUMS
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: false
+      - name: Tag and release
+        if: steps.plan.outputs.publish == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          Download \`seenly-$VERSION.apk\` on a phone with Android 8.0 or newer and open it.
+          It updates an installed Seenly and keeps the library. \`SHA256SUMS\` is for checking the download.
+          NOTES
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Seenly $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

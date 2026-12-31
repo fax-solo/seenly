@@ -7,6 +7,19 @@
     <!-- Requested at runtime only when the user enables notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Only so tracking can name the browsers and video players it finds playing. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="video/*" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SeenlyApp"
         android:allowBackup="false"
@@ -32,8 +45,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Runs only after the user gives notification access. It reads what players
+             are playing; the filters below ask Android to send it no notifications. -->
+        <service
+            android:name=".tracking.PlaybackListener"
+            android:exported="false"
+            android:label="@string/tracking_service"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="" />
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations|alerting|silent|ongoing" />
+        </service>
+
         <!-- WorkManager auto-initialises; workers read the app container from
-             the Application instance. No background service is used. -->
+             the Application instance. -->
     </application>
 
 </manifest>

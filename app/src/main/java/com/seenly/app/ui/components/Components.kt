@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,14 +136,24 @@ fun PosterImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     alignment: Alignment = Alignment.Center,
+    /** For pictures as wide as the screen. */
+    large: Boolean = false,
+    /** Shown in turn when [url] is missing or does not load. */
+    otherwise: List<String?> = emptyList(),
 ) {
+    val addresses = remember(url, large, otherwise) {
+        (listOf(url) + otherwise).filterNot { it.isNullOrBlank() }.flatMap { posterAddresses(it!!, large) }.distinct()
+    }
+    var attempt by remember(addresses) { mutableIntStateOf(0) }
+    val address = addresses.getOrNull(attempt)
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (!url.isNullOrBlank()) {
+        if (address != null) {
             AsyncImage(
-                model = url,
+                model = address,
+                onError = { attempt = addresses.indexOf(address) + 1 },
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 alignment = alignment,
@@ -203,7 +216,8 @@ fun MediaCard(
 fun ProviderPosterCard(
     item: ProviderMedia,
     onClick: () -> Unit,
-    onAdd: () -> Unit,
+    /** Null leaves out the button on the picture. */
+    onAdd: (() -> Unit)?,
     added: Boolean,
     adding: Boolean = false,
     modifier: Modifier = Modifier,
@@ -224,7 +238,7 @@ fun ProviderPosterCard(
                 modifier = Modifier.fillMaxSize(),
             )
             val label = stringResource(if (added) R.string.added_to_library else R.string.add_to_library)
-            IconButton(onClick = onAdd, modifier = Modifier.align(Alignment.TopEnd).size(48.dp)) {
+            if (onAdd != null) IconButton(onClick = onAdd, modifier = Modifier.align(Alignment.TopEnd).size(48.dp)) {
                 // Easy to hit, without hiding the picture.
                 Box(
                     modifier = Modifier.size(32.dp).background(ArtworkShade.copy(alpha = 0.75f), CircleShape),
@@ -294,7 +308,8 @@ fun SectionHeader(
             modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) { Text(actionLabel) }
+            // The label, not its touch area, ends at the margin.
+            TextButton(onClick = onAction, modifier = Modifier.offset(x = 12.dp)) { Text(actionLabel) }
         }
     }
 }

@@ -130,6 +130,19 @@ class AniListMapperTest {
     }
 
     @Test
+    fun `a guessed date is never later than the next known episode`() {
+        val fifth = LocalDate.of(2024, 4, 12)
+        val premiere = sample().copy(
+            airingSchedule = AniListAiringConnection(
+                nodes = listOf(AniListAiring(episode = 5, airingAt = fifth.atTime(14, 0).toEpochSecond(utc))),
+            ),
+        )
+        val episodes = AniListMapper.toEpisodeBundle(premiere, utc).single().episodes
+        assertEquals(listOf(5, 12, 12, 12, 12), episodes.take(5).map { it.airDate!!.dayOfMonth })
+        assertEquals(listOf(true, true, true, true, false), episodes.take(5).map { it.airDateGuessed })
+    }
+
+    @Test
     fun `year-only start dates are not projected to January`() {
         val partial = sample().copy(startDate = AniListFuzzyDate(2024, null, null))
         val bundle = AniListMapper.toEpisodeBundle(partial, utc).single()

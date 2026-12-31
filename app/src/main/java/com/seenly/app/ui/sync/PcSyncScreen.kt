@@ -1,7 +1,6 @@
 package com.seenly.app.ui.sync
 
 import android.net.Uri
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +36,7 @@ import com.seenly.app.domain.model.PcSyncState
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.components.PageHeader
+import com.seenly.app.ui.formatAgo
 import com.seenly.app.ui.seenlyViewModel
 import kotlinx.coroutines.flow.take
 
@@ -110,7 +110,7 @@ private fun PairedCard(pairing: PcSyncState, state: PcSyncUiState, onSync: () ->
                 Text(
                     text = stringResource(
                         R.string.sync_last,
-                        DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                        formatAgo(at),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

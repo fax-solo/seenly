@@ -7,6 +7,9 @@ import com.seenly.app.TestSupport
 import com.seenly.app.core.common.AppJson
 import com.seenly.app.core.common.Outcome
 import com.seenly.app.core.database.SeenlyDatabase
+import com.seenly.app.data.local.entity.EpisodeEntity
+import com.seenly.app.data.local.entity.SeasonEntity
+import com.seenly.app.data.local.entity.TitleAliasEntity
 import com.seenly.app.data.repository.GoalsRepositoryImpl
 import com.seenly.app.data.repository.LibraryRepositoryImpl
 import com.seenly.app.data.repository.ListsRepositoryImpl
@@ -25,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -168,6 +172,40 @@ class BackupRepositoryTest {
             items = db.listDao().getAllItems().size,
             goals = db.goalDao().getAll().size,
         ))
+    }
+
+    @Test
+    fun `learned names come back and point at the right title`() = runBlocking {
+        val originalId = seedLibrary()
+        db.playbackDao().saveAlias(TitleAliasEntity("orginal", "Orginal", originalId, seasonNumber = 1, confirmed = true))
+        db.playbackDao().saveAlias(TitleAliasEntity("cat videos", "Cat videos", confirmed = true))
+        val file = backupFile()
+        exportTo(file)
+
+        for (mode in ImportMode.entries) {
+            library.deleteMedia(db.mediaDao().getAll().single().id)
+            db.playbackDao().deleteAllAliases()
+            assertTrue(backup.import(Uri.fromFile(file), mode) is Outcome.Success)
+            assertEquals("Original", db.mediaDao().getById(db.playbackDao().alias("orginal")!!.mediaId!!)!!.title)
+            assertNull(db.playbackDao().alias("cat videos")!!.mediaId)
+        }
+    }
+
+    @Test
+    fun `merging twice does not double the specials`() = runBlocking {
+        val originalId = seedLibrary()
+        val season = db.seasonDao().insert(SeasonEntity(mediaId = originalId, number = null, title = "Specials"))
+        val special = db.episodeDao().insert(EpisodeEntity(mediaId = originalId, seasonId = season, number = 1))
+        db.episodeDao().insert(EpisodeEntity(mediaId = originalId, seasonId = season, title = "Without a number"))
+        watch.markEpisodeWatched(special)
+        val file = backupFile()
+        exportTo(file)
+
+        repeat(2) { assertTrue(backup.import(Uri.fromFile(file), ImportMode.MERGE) is Outcome.Success) }
+
+        assertEquals(2, db.seasonDao().getAll().size)
+        assertEquals(4, db.episodeDao().getAll().size)
+        assertEquals(2, db.watchEventDao().getAll().size)
     }
 
     @Test

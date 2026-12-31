@@ -1,5 +1,6 @@
 package com.seenly.app.data.repository
 
+import com.seenly.app.domain.model.withoutSpecials
 import com.seenly.app.core.database.SeenlyDatabase
 import com.seenly.app.core.time.IsoDates.toIso
 import com.seenly.app.core.time.IsoDates.toIsoOrNull
@@ -15,6 +16,8 @@ import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.providers.ProviderMediaDetails
+import java.time.ZoneId
+import java.time.Instant
 
 /**
  * Shared metadata persistence. Duplicate detection is provider-id based; title
@@ -81,7 +84,7 @@ internal object ProviderImport {
             }
         }
 
-        val seasonEpisodesCount = details.seasons.sumOf { it.episodes.size }
+        val seasonEpisodesCount = details.seasons.withoutSpecials { (it.season.number ?: 0) == 0 }.sumOf { it.episodes.size }
         // Franchise imports (anime) list every cour as one season: the episode
         // sum is the only correct total. A provider-declared total wins only for
         // single-entry imports where no episodes were listed.
@@ -139,6 +142,7 @@ internal object ProviderImport {
                     imdbId = mapped.imdbId,
                     imdbRating = mapped.imdbRating,
                     rottenTomatoesRating = mapped.rottenTomatoesRating,
+                    rottenTomatoesAudience = mapped.rottenTomatoesAudience,
                     malRating = mapped.malRating,
                     ratingsUpdatedAt = if (mapped.hasExternalRating) now else null,
                     metadataSource = mapped.provider.name,
@@ -183,6 +187,7 @@ internal object ProviderImport {
                 imdbId = mapped.imdbId ?: existing.imdbId,
                 imdbRating = mapped.imdbRating ?: existing.imdbRating,
                 rottenTomatoesRating = mapped.rottenTomatoesRating ?: existing.rottenTomatoesRating,
+                rottenTomatoesAudience = mapped.rottenTomatoesAudience ?: existing.rottenTomatoesAudience,
                 malRating = mapped.malRating ?: existing.malRating,
                 ratingsUpdatedAt = if (mapped.hasExternalRating) now else existing.ratingsUpdatedAt,
                 metadataSource = mapped.provider.name,
@@ -222,6 +227,7 @@ internal object ProviderImport {
             applyGenres(db, mediaId, mapped.genres)
         }
         if (details.seasons.isNotEmpty()) {
+            val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
             val keptSeasonIds = mutableListOf<Long>()
             val keptEpisodeIds = mutableListOf<Long>()
 
@@ -309,7 +315,10 @@ internal object ProviderImport {
                                     ?: existingEpisode.title,
                                 synopsis = episode.synopsis ?: existingEpisode.synopsis,
                                 runtimeMinutes = episode.runtimeMinutes ?: existingEpisode.runtimeMinutes,
-                                airDate = episode.airDate?.toIso() ?: existingEpisode.airDate,
+                                // A guess does not replace the date of an episode that has aired.
+                                airDate = episode.airDate?.toIso()
+                                    ?.takeUnless { episode.airDateGuessed && existingEpisode.airDate.orEmpty() in "0".."$today" }
+                                    ?: existingEpisode.airDate,
                                 stillUrl = episode.stillUrl ?: existingEpisode.stillUrl,
                                 metadataSource = mapped.provider.name,
                             ),

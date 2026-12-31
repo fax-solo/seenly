@@ -47,6 +47,7 @@ class DataStoreSettingsRepository(
         val NOTIF_COMPLETION = booleanPreferencesKey("notif_series_completion")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val STALE_DAYS = intPreferencesKey("stale_after_days")
+        val EPISODE_SQUARES = booleanPreferencesKey("episode_squares")
         val DECK_DISMISSED = stringSetPreferencesKey("deck_dismissed_candidates")
     }
 
@@ -79,6 +80,7 @@ class DataStoreSettingsRepository(
             homeSections = sections,
             notifications = notifications,
             deckDismissedCandidates = this[Keys.DECK_DISMISSED] ?: emptySet(),
+            episodeSquares = this[Keys.EPISODE_SQUARES] ?: false,
         )
     }
 
@@ -121,6 +123,8 @@ class DataStoreSettingsRepository(
             .toSet()
         if (trimmed.isEmpty()) prefs.remove(Keys.DECK_DISMISSED) else prefs[Keys.DECK_DISMISSED] = trimmed
     }
+
+    override suspend fun setEpisodeSquares(squares: Boolean) = update { it[Keys.EPISODE_SQUARES] = squares }
 
     private companion object {
         /** Deck dismissals are a convenience cache; keep the store bounded. */

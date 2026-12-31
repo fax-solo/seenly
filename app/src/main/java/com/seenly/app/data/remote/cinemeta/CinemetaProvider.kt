@@ -40,19 +40,7 @@ class CinemetaProvider(
         if (page > 1) return Paged(emptyList(), page, false)
         val clean = query.trim()
         if (clean.isEmpty()) return Paged(emptyList(), page, false)
-        val items = mutableListOf<ProviderMedia>()
-        catalogTypes(type).forEach { catalogType ->
-            try {
-                val response = rateLimitedCall(limiter, dispatchers) {
-                    api.search(catalogType, clean)
-                }
-                items += response.metas.mapNotNull(CinemetaMapper::toProviderMedia)
-            } catch (cancellation: kotlinx.coroutines.CancellationException) {
-                throw cancellation
-            } catch (_: Throwable) {
-                // One failing catalog must not hide the other's results.
-            }
-        }
+        val items = fromCatalogs(type) { api.search(it, clean) }
         return Paged(
             items = items.distinctBy { it.externalId },
             page = page,
@@ -60,19 +48,27 @@ class CinemetaProvider(
         )
     }
 
-    override suspend fun trending(type: MediaType?, page: Int): Paged<ProviderMedia> {
-        if (page > 1) return Paged(emptyList(), page, false)
+    /** One failing catalogue does not hide the other's results, but when all fail, so does this. */
+    private suspend fun fromCatalogs(type: MediaType?, ask: suspend (String) -> CinemetaCatalogResponse): List<ProviderMedia> {
         val items = mutableListOf<ProviderMedia>()
-        catalogTypes(type).forEach { catalogType ->
+        val types = catalogTypes(type)
+        val failures = mutableListOf<Throwable>()
+        types.forEach { catalogType ->
             try {
-                val response = rateLimitedCall(limiter, dispatchers) { api.top(catalogType) }
-                items += response.metas.mapNotNull(CinemetaMapper::toProviderMedia)
+                items += rateLimitedCall(limiter, dispatchers) { ask(catalogType) }.metas.mapNotNull(CinemetaMapper::toProviderMedia)
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
                 throw cancellation
-            } catch (_: Throwable) {
-                // Best effort; the other catalog may still answer.
+            } catch (failure: Throwable) {
+                failures += failure
             }
         }
+        if (failures.isNotEmpty() && failures.size == types.size) throw failures.first()
+        return items
+    }
+
+    override suspend fun trending(type: MediaType?, page: Int): Paged<ProviderMedia> {
+        if (page > 1) return Paged(emptyList(), page, false)
+        val items = fromCatalogs(type) { api.top(it) }
         return Paged(items.distinctBy { it.externalId }, page, false)
     }
 

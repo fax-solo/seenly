@@ -22,7 +22,15 @@ import com.seenly.app.ui.theme.SeenlyTheme
 class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
-        (application as SeenlyApp).container.syncWithPc()
+        val container = (application as SeenlyApp).container
+        container.syncWithPc()
+        container.syncWithAccount()
+        container.catchUpTracking()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as SeenlyApp).container.saveToAccountLater()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -21,6 +21,7 @@ import com.seenly.app.domain.model.SyncedWatch
 import com.seenly.app.domain.model.WatchEvent
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.model.nextToWatch
+import com.seenly.app.domain.model.withoutSpecials
 import com.seenly.app.domain.repository.WatchRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -74,11 +75,12 @@ class WatchRepositoryImpl(
         events: List<WatchEventEntity>,
     ): ProgressSummary {
         val seasonOrder = seasons.mapIndexed { index, season -> season.id to index }.toMap()
+        val specials = seasons.filter { (it.number ?: 0) == 0 }.map { it.id }.toSet()
         val ordered = rows.sortedWith(
             compareBy<EpisodeRow> { seasonOrder[it.episode.seasonId] ?: Int.MAX_VALUE }
                 .thenBy { it.episode.number ?: Int.MAX_VALUE }
                 .thenBy { it.episode.id },
-        )
+        ).withoutSpecials { it.episode.seasonId in specials }
         val today = clock.today()
         val nextRow = nextToWatch(
             ordered = ordered,
@@ -204,7 +206,7 @@ class WatchRepositoryImpl(
                 val keys = episodeDao.orderedEpisodeKeys(episode.mediaId)
                 val index = keys.indexOfFirst { it.episodeId == episodeId }
                 if (index < 0) return@withTransaction Outcome.Failure(AppError.Invalid("episode_not_found"))
-                val previous = keys.take(index).map { it.episodeId }
+                val previous = keys.take(index).filter { it.isSpecial == keys[index].isSpecial }.map { it.episodeId }
                 val watched = eventDao.watchedEpisodeIds(episode.mediaId).toSet()
                 val watchedOn = clock.today()
                 previous.filterNot { it in watched }.forEach { id ->
@@ -265,7 +267,8 @@ class WatchRepositoryImpl(
         if (MediaType.fromStorage(media.type)?.hasEpisodes != true) {
             return@withContext markMovieWatched(mediaId, released)
         }
-        val episodes = episodeDao.orderedForMedia(mediaId)
+        val counted = countedEpisodeIds(mediaId).toSet()
+        val episodes = episodeDao.orderedForMedia(mediaId).filter { it.id in counted }
         if (episodes.isEmpty()) return@withContext setStatus(mediaId, WatchStatus.COMPLETED)
         db.withTransaction {
             val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
@@ -348,8 +351,7 @@ class WatchRepositoryImpl(
                     // episodes and the next progress edit would silently demote
                     // it back to Watching.
                     val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
-                    episodeDao.orderedEpisodeKeys(mediaId)
-                        .map { it.episodeId }
+                    countedEpisodeIds(mediaId)
                         .filterNot { it in watched }
                         .forEach { episodeId ->
                             insertFirstWatch(mediaId = mediaId, episodeId = episodeId, date = today)
@@ -400,7 +402,7 @@ class WatchRepositoryImpl(
                 val keys = episodeDao.orderedEpisodeKeys(mediaId)
                 val index = keys.indexOfFirst { it.episodeId == episodeId }
                 if (index < 0) return@withTransaction Outcome.Failure(AppError.Invalid("episode_not_found"))
-                val previous = keys.take(index).map { it.episodeId }
+                val previous = keys.take(index).filter { it.isSpecial == keys[index].isSpecial }.map { it.episodeId }
                 val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
                 val watchedOn = clock.today()
                 previous.filterNot { it in watched }.forEach { id ->
@@ -569,7 +571,7 @@ class WatchRepositoryImpl(
                         )
                         notice = CompletionNotice(mediaId = mediaId, title = media.title, completedAt = now)
                     } else {
-                        val episodeIds = episodeDao.orderedEpisodeKeys(mediaId).map { it.episodeId }
+                        val episodeIds = countedEpisodeIds(mediaId)
                         val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
                         episodeIds.filterNot { it in watched }.forEach { id ->
                             insertFirstWatch(mediaId = mediaId, episodeId = id, date = today)
@@ -617,6 +619,9 @@ class WatchRepositoryImpl(
 
     // --- Helpers ---
 
+    private suspend fun countedEpisodeIds(mediaId: Long): List<Long> =
+        episodeDao.orderedEpisodeKeys(mediaId).withoutSpecials { it.isSpecial }.map { it.episodeId }
+
     private suspend fun insertFirstWatch(mediaId: Long, episodeId: Long?, date: LocalDate) {
         val timestamp = timestampFor(date)
         eventDao.insert(
@@ -662,20 +667,22 @@ class WatchRepositoryImpl(
         if (!type.hasEpisodes) return null
         val progress = progressDao.get(mediaId)
         val current = progress?.let { WatchStatus.fromStorage(it.status) } ?: WatchStatus.PLAN_TO_WATCH
-        val watched = eventDao.watchedEpisodeIds(mediaId).toSet()
+        val counted = countedEpisodeIds(mediaId)
+        val watchedCount = eventDao.watchedEpisodeIds(mediaId).toSet().intersect(counted.toSet()).size
         val declaredTotal = media.totalEpisodes?.takeIf { it > 0 }
         // Some providers omit the title-level total but do know each season's
         // episode count. Fall back to the imported rows only when both are
         // missing, so a partially listed season cannot complete the whole title.
         val seasonTotal = seasonDao.listForMedia(mediaId)
+            .withoutSpecials { (it.number ?: 0) == 0 }
             .sumOf { it.episodeCount ?: 0 }
             .takeIf { it > 0 }
-        val knownTotal = episodeDao.orderedEpisodeKeys(mediaId).size.takeIf { it > 0 }
+        val knownTotal = counted.size.takeIf { it > 0 }
         val total = declaredTotal ?: seasonTotal ?: knownTotal
-        val complete = total != null && watched.size >= total
+        val complete = total != null && watchedCount >= total
         val status = when {
             complete -> WatchStatus.COMPLETED
-            watched.isNotEmpty() || forceWatching -> WatchStatus.WATCHING
+            watchedCount > 0 || forceWatching -> WatchStatus.WATCHING
             current == WatchStatus.COMPLETED -> WatchStatus.WATCHING
             else -> current
         }

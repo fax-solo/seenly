@@ -85,6 +85,9 @@ interface EpisodeDao {
     @Query("SELECT * FROM episode WHERE seasonId = :seasonId AND number = :number LIMIT 1")
     suspend fun findBySeasonAndNumber(seasonId: Long, number: Int): EpisodeEntity?
 
+    @Query("SELECT * FROM episode WHERE seasonId = :seasonId AND number IS NULL AND title IS :title LIMIT 1")
+    suspend fun findUnnumbered(seasonId: Long, title: String?): EpisodeEntity?
+
     @Query(
         """
         SELECT e.*,

@@ -105,6 +105,32 @@ class ProviderImportTest {
     }
 
     @Test
+    fun `a guessed date does not replace the date of an aired episode`() = runBlocking {
+        val real = LocalDate.of(2023, 9, 29)
+        val guess = real.plusWeeks(1)
+        val later = LocalDate.of(2090, 1, 1)
+        suspend fun save(first: LocalDate, second: LocalDate, guessed: Boolean) = ProviderImport.persistDetails(
+            db = db,
+            details = providerDetails(
+                seasons = listOf(
+                    ProviderSeasonBundle(
+                        season = ProviderSeason(number = 1),
+                        episodes = listOf(first, second).mapIndexed { i, date ->
+                            ProviderEpisode(number = i + 1, airDate = date, airDateGuessed = guessed)
+                        },
+                    ),
+                ),
+            ),
+            now = TestSupport.clock.nowMillis(),
+        )
+        save(real, later, guessed = false)
+        save(guess, later.plusWeeks(1), guessed = true)
+        val media = library.observeLibrary().first().single().media.id
+        val dates = library.observeEpisodes(media).first().associate { it.number to it.airDate }
+        assertEquals(mapOf(1 to real, 2 to later.plusWeeks(1)), dates)
+    }
+
+    @Test
     fun `refresh preserves personal fields and watched episodes`() = runBlocking {
         val mediaId = (library.addManual(
             ManualMediaInput(

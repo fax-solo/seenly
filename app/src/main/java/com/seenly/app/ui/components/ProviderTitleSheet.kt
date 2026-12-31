@@ -1,7 +1,6 @@
 package com.seenly.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,16 +34,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.seenly.app.domain.model.withoutSpecials
 import com.seenly.app.R
 import com.seenly.app.core.common.AppError
 import com.seenly.app.domain.model.ProviderId
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
 import com.seenly.app.ui.appErrorText
-import com.seenly.app.ui.formatMedium
+import com.seenly.app.ui.formatRelease
 import com.seenly.app.ui.formatRating
 
 /**
@@ -83,14 +85,10 @@ fun ProviderTitleSheet(
             ) {
                 Heading(item, details)
                 if (loading) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    LoadingText()
                 }
                 Facts(item, details)
+                details?.extras?.let { TitleExtrasSection(it, side = 0.dp, modifier = Modifier.padding(top = 8.dp)) }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = item.provider.displayName() + "\n" + stringResource(R.string.discover_data_attribution),
@@ -156,8 +154,10 @@ private fun Heading(item: ProviderMedia, details: ProviderMediaDetails?) {
             }
             Spacer(Modifier.height(6.dp))
             Text(text = mediaTypeLabel(item.type), style = MaterialTheme.typography.labelMedium, color = quiet)
-            (item.releaseDate ?: details?.media?.releaseDate)?.let { date ->
-                Text(text = date.formatMedium(), style = MaterialTheme.typography.labelMedium, color = quiet)
+            // A search result often knows only the year; the details have the day.
+            val exact = details?.media?.releaseDate?.takeIf { item.releaseDate == null || it.year == item.releaseDate.year }
+            (exact ?: item.releaseDate)?.let { date ->
+                Text(text = date.formatRelease(), style = MaterialTheme.typography.labelMedium, color = quiet)
             }
             (item.score ?: details?.media?.score)?.let { score ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -216,11 +216,11 @@ private fun Facts(item: ProviderMedia, details: ProviderMediaDetails?) {
                 }
             }
         }
-        val episodes = opened?.episodes?.size ?: details.seasons.sumOf { it.episodes.size }
+        val episodes = opened?.episodes?.size ?: details.seasons.withoutSpecials { (it.season.number ?: 0) == 0 }.sumOf { it.episodes.size }
         if (episodes > 0) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.discover_episodes_count, episodes),
+                text = pluralStringResource(R.plurals.episodes_count, episodes, episodes),
                 style = MaterialTheme.typography.bodySmall,
                 color = quiet,
             )
@@ -247,10 +247,15 @@ private fun Facts(item: ProviderMedia, details: ProviderMediaDetails?) {
             Spacer(Modifier.height(4.dp))
         }
         details.seasons.take(20).forEach { bundle ->
-            val name = bundle.season.number?.let { stringResource(R.string.season_number, it) }
+            val name = bundle.season.number?.takeIf { it > 0 }?.let { stringResource(R.string.season_number, it) }
                 ?: stringResource(R.string.specials)
+            val size = if (bundle.episodes.isEmpty()) {
+                stringResource(R.string.season_not_announced)
+            } else {
+                pluralStringResource(R.plurals.episodes_count, bundle.episodes.size, bundle.episodes.size)
+            }
             Text(
-                text = name + " · " + stringResource(R.string.episode_count, bundle.episodes.size),
+                text = "$name · $size",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (bundle === opened) MaterialTheme.colorScheme.onSurface else quiet,
             )
@@ -266,7 +271,7 @@ private fun Synopsis(text: String) {
     Text(text = stringResource(R.string.synopsis), style = MaterialTheme.typography.titleSmall)
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = if (expanded) Int.MAX_VALUE else 5,
         overflow = TextOverflow.Ellipsis,
@@ -282,6 +287,7 @@ private fun Synopsis(text: String) {
 /** A catalogue's own name, the same in every language. */
 fun ProviderId.displayName(): String = when (this) {
     ProviderId.ANILIST -> "AniList"
+    ProviderId.TMDB -> "TMDB"
     ProviderId.CINEMETA -> "Cinemeta (IMDb)"
     ProviderId.TVMAZE -> "TVmaze"
     ProviderId.JIKAN -> "Jikan"

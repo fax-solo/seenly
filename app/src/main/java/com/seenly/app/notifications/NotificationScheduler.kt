@@ -170,7 +170,12 @@ object NotificationScheduler {
                     label
                 }
                 val body = if (upcoming.size > 3) {
-                    textContext.getString(R.string.notification_upcoming_more, titles, upcoming.size - 3)
+                    textContext.resources.getQuantityString(
+                        R.plurals.notification_upcoming_more,
+                        upcoming.size - 3,
+                        titles,
+                        upcoming.size - 3,
+                    )
                 } else {
                     titles
                 }
@@ -232,9 +237,9 @@ object NotificationScheduler {
                 container.statisticsRepository.observeGoalProgress().first()
             }.getOrDefault(emptyList())
             if (snapshot != null && snapshot.hasData) {
-                val body = textContext.getString(
-                    R.string.notification_summary_body,
-                    snapshot.totalViewings,
+                val viewings = snapshot.totalViewings
+                val body = textContext.resources.getQuantityString(R.plurals.viewings_count, viewings, viewings) + " · " + textContext.getString(
+                    R.string.notification_summary_rest,
                     (snapshot.estimatedHours * 10).roundToInt() / 10.0,
                     goals.count { it.current >= it.goal.target },
                     goals.size,
@@ -331,6 +336,7 @@ class MetadataRefreshWorker(
         val app = applicationContext as? SeenlyApp ?: return Result.success()
         return try {
             app.container.catalogRepository.refreshAiringForWatchedTitles(limit = 5)
+            app.container.catalogRepository.refreshOld()
             Result.success()
         } catch (_: Exception) {
             Result.retry()

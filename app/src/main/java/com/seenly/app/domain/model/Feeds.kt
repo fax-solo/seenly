@@ -23,6 +23,9 @@ fun <T> nextToWatch(ordered: List<T>, watched: (T) -> Boolean, aired: (T) -> Boo
     return ahead.firstOrNull(aired) ?: ahead.firstOrNull() ?: gaps.firstOrNull(aired) ?: gaps.firstOrNull()
 }
 
+/** The episodes progress is measured by: specials count only for a title that has nothing else. */
+fun <T> List<T>.withoutSpecials(isSpecial: (T) -> Boolean): List<T> = filterNot(isSpecial).ifEmpty { this }
+
 /** An episode releasing in the future for a title in the library. */
 data class UpcomingEpisode(
     val mediaId: Long,

@@ -8,29 +8,28 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,10 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,6 +59,7 @@ import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ArtworkBackdrop
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingCard
 import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.mediaTypeLabel
 import com.seenly.app.ui.formatRating
@@ -67,7 +71,7 @@ import com.seenly.app.ui.theme.OnArtworkQuiet
 import com.seenly.app.ui.theme.OnCoral
 import kotlinx.coroutines.launch
 
-private val CardHeight = 440.dp
+private val CardHeight = 400.dp
 private val CardShape = RoundedCornerShape(28.dp)
 
 /**
@@ -81,7 +85,6 @@ fun RecommendationDeck(
     onDislike: (ProviderMedia) -> Unit,
     onSeenBefore: (ProviderMedia) -> Unit,
     onOpenDetails: (ProviderMedia) -> Unit,
-    onViewAll: () -> Unit,
     onRetry: () -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
@@ -92,17 +95,11 @@ fun RecommendationDeck(
             ErrorBanner(message = errorText, onDismiss = onDismissError)
         }
         when {
-            state.loading -> Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(CardHeight)
-                    .background(MaterialTheme.colorScheme.surfaceContainer, CardShape),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            state.loading -> LoadingCard(Modifier.height(CardHeight), CardShape)
 
             state.cards.isEmpty() -> EmptyDeck(onRetry = onRetry)
 
-            else -> DeckStack(state, onLike, onDislike, onSeenBefore, onOpenDetails, onViewAll)
+            else -> DeckStack(state, onLike, onDislike, onSeenBefore, onOpenDetails)
         }
     }
 }
@@ -134,7 +131,6 @@ private fun DeckStack(
     onDislike: (ProviderMedia) -> Unit,
     onSeenBefore: (ProviderMedia) -> Unit,
     onOpenDetails: (ProviderMedia) -> Unit,
-    onViewAll: () -> Unit,
 ) {
     val card = state.cards.first()
     val offsetX = remember(card.deckKey) { Animatable(0f) }
@@ -225,39 +221,50 @@ private fun DeckStack(
             )
         }
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietButton(
-                onClick = { dismiss() },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.deck_not_interested), maxLines = 2, textAlign = TextAlign.Center)
-            }
-            Button(
-                onClick = { onLike(card) },
-                enabled = !state.busy,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = OnCoral),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 56.dp),
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.deck_plan), maxLines = 2, textAlign = TextAlign.Center)
-            }
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val quiet = MaterialTheme.colorScheme.surfaceContainerHigh
+            val ink = MaterialTheme.colorScheme.onSurface
+            DeckAction(Icons.Rounded.Close, stringResource(R.string.deck_not_interested), quiet, ink, !state.busy) { dismiss() }
+            DeckAction(Icons.Rounded.Check, stringResource(R.string.deck_seen_before), quiet, ink, !state.busy) { onSeenBefore(card) }
+            DeckAction(Icons.Rounded.Add, stringResource(R.string.deck_plan), Coral, OnCoral, !state.busy) { onLike(card) }
         }
-        FlowRow(horizontalArrangement = Arrangement.Center) {
-            TextButton(onClick = { onSeenBefore(card) }, enabled = !state.busy) {
-                Text(stringResource(R.string.deck_seen_before), color = MaterialTheme.colorScheme.tertiary)
-            }
-            TextButton(onClick = onViewAll) {
-                Text(stringResource(R.string.deck_view_all), color = MaterialTheme.colorScheme.tertiary)
-            }
+    }
+}
+
+/** What to do with the card: three equal choices, with the main one in colour. */
+@Composable
+private fun RowScope.DeckAction(
+    icon: ImageVector,
+    label: String,
+    container: Color,
+    content: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        color = container,
+        contentColor = content,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .semantics { role = Role.Button },
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(min = 68.dp)
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2)
         }
     }
 }

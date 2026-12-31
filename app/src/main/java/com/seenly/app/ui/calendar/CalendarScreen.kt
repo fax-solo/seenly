@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,7 @@ import com.seenly.app.domain.model.UpcomingEpisode
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.appLocale
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingRows
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.SectionHeader
@@ -84,9 +84,7 @@ fun CalendarScreen(
     val errorText = appErrorText(state.error)
 
     if (state.loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+        LoadingRows()
         return
     }
 

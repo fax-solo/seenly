@@ -14,6 +14,8 @@ data class AppSettings(
     val notifications: NotificationSettings = NotificationSettings(),
     /** Recommendation-deck candidates the user swiped away ("PROVIDER/externalId"). */
     val deckDismissedCandidates: Set<String> = emptySet(),
+    /** Episodes as numbered squares instead of a list with names. */
+    val episodeSquares: Boolean = false,
 )
 
 data class NotificationSettings(

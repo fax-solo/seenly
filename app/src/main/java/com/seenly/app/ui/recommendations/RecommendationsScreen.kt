@@ -2,7 +2,6 @@ package com.seenly.app.ui.recommendations
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,6 +46,8 @@ import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingRows
+import com.seenly.app.ui.components.NothingLoaded
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.mediaTypeLabel
@@ -65,7 +65,8 @@ fun RecommendationsScreen(
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val errorText = appErrorText(state.error)
+    val error = state.error
+    val errorText = appErrorText(error)
     val snackbarHostState = remember { SnackbarHostState() }
     val addedMessage = state.addedTitle?.let { title ->
         stringResource(R.string.deck_added_to_library, title)
@@ -96,13 +97,13 @@ fun RecommendationsScreen(
             if (state.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
-            if (errorText != null) {
+            if (errorText != null && state.cards.isNotEmpty()) {
                 ErrorBanner(message = errorText, onDismiss = viewModel::dismissError)
             }
             when {
-                state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                state.loading -> LoadingRows()
+
+                state.cards.isEmpty() && error != null -> NothingLoaded(error, onRetry = viewModel::load, modifier = Modifier.weight(1f))
 
                 state.cards.isEmpty() -> EmptyState(
                     icon = Icons.Rounded.AutoAwesome,

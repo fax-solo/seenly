@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.seenly.app.AppContainer
 import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
+import com.seenly.app.core.common.getOrNull
 import com.seenly.app.domain.model.CompletionNotice
 import com.seenly.app.domain.model.Episode
 import com.seenly.app.domain.model.Media
@@ -15,11 +16,15 @@ import com.seenly.app.domain.model.ProgressSummary
 import com.seenly.app.domain.model.Season
 import com.seenly.app.domain.model.WatchEvent
 import com.seenly.app.domain.model.WatchStatus
+import com.seenly.app.domain.providers.ProviderMedia
+import com.seenly.app.domain.providers.ProviderMediaDetails
+import com.seenly.app.domain.providers.TitleExtras
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +49,20 @@ data class DetailsUiState(
     val completionNotice: CompletionNotice? = null,
     val lastMark: EpisodesMark? = null,
     val today: LocalDate = LocalDate.now(),
+    val extras: TitleExtras = TitleExtras(),
+    /** Episodes as numbered squares instead of a list. */
+    val episodeSquares: Boolean = false,
+    val related: RelatedPreview? = null,
+)
+
+/** A related title that was opened for a look. */
+data class RelatedPreview(
+    val item: ProviderMedia,
+    val details: ProviderMediaDetails? = null,
+    val loading: Boolean = true,
+    val adding: Boolean = false,
+    val error: AppError? = null,
+    val libraryId: Long? = null,
 )
 
 private data class CoreData(
@@ -114,6 +133,9 @@ class DetailsViewModel(
                         error = current.error,
                         completionNotice = current.completionNotice,
                         lastMark = current.lastMark,
+                        extras = current.extras,
+                        episodeSquares = current.episodeSquares,
+                        related = current.related,
                     )
                 }
             }
@@ -126,6 +148,20 @@ class DetailsViewModel(
                 }
             }
         }
+
+        viewModelScope.launch {
+            container.settingsRepository.settings.collect { settings ->
+                _state.update { it.copy(episodeSquares = settings.episodeSquares) }
+            }
+        }
+
+        viewModelScope.launch {
+            // Extra information only; without a connection the page is simply shorter.
+            val extras = container.catalogRepository.extras(mediaId).getOrNull() ?: return@launch
+            _state.update { it.copy(extras = extras) }
+        }
+
+        viewModelScope.launch { container.catalogRepository.findTomatoes(mediaId) }
 
         // Older imports were created before franchise traversal understood OVA
         // bridges, so they can be missing later seasons. Refresh stale anime
@@ -141,6 +177,54 @@ class DetailsViewModel(
             }
         }
     }
+
+    fun showEpisodeSquares(squares: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setEpisodeSquares(squares) }
+    }
+
+    fun openRelated(item: ProviderMedia) {
+        _state.update { it.copy(related = RelatedPreview(item)) }
+        viewModelScope.launch {
+            val links = container.catalogRepository.observeLibraryLinks().first()
+            val result = container.catalogRepository.details(item.provider, item.externalId)
+            updateRelated(item) { preview ->
+                when (result) {
+                    is Outcome.Success -> preview.copy(
+                        details = result.value,
+                        loading = false,
+                        // The details also know the title's names in other catalogues.
+                        libraryId = (listOf(item.link) + result.value.additionalLinks).firstNotNullOfOrNull(links::get),
+                    )
+                    is Outcome.Failure -> preview.copy(loading = false, error = result.error, libraryId = links[item.link])
+                }
+            }
+        }
+    }
+
+    fun addRelated() {
+        val item = _state.value.related?.takeIf { !it.adding }?.item ?: return
+        updateRelated(item) { it.copy(adding = true, error = null) }
+        viewModelScope.launch {
+            // Added by hand before: open that one instead of adding a second.
+            val known = container.catalogRepository.findPotentialLocalMatch(item)
+            val result = known?.let { Outcome.Success(it) }
+                ?: container.catalogRepository.importTitle(item.provider, item.externalId)
+            updateRelated(item) { preview ->
+                when (result) {
+                    is Outcome.Success -> preview.copy(adding = false, libraryId = result.value)
+                    is Outcome.Failure -> preview.copy(adding = false, error = result.error)
+                }
+            }
+        }
+    }
+
+    fun closeRelated() = _state.update { it.copy(related = null) }
+
+    fun dismissRelatedError() = _state.update { it.copy(related = it.related?.copy(error = null)) }
+
+    /** Unless it was closed or another one was opened meanwhile. */
+    private fun updateRelated(item: ProviderMedia, change: (RelatedPreview) -> RelatedPreview) =
+        _state.update { if (it.related?.item == item) it.copy(related = change(it.related)) else it }
 
     fun setStatus(status: WatchStatus) = act { container.watchRepository.setStatus(mediaId, status) }
 

@@ -1,5 +1,6 @@
 package com.seenly.app.core.network
 
+import java.io.InterruptedIOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,9 +48,10 @@ class RateLimiter(
 }
 
 /**
- * Retries transient failures with exponential backoff. Rate limits always wait
- * for the provider-supplied retry window (capped), server errors back off
- * exponentially, and non-recoverable errors (auth/parse/404) fail fast.
+ * Retries transient failures with exponential backoff. Rate limits wait for the
+ * provider-supplied retry window, or fail at once when it is longer than
+ * [maxDelayMillis]. Server errors back off exponentially, and what waiting does
+ * not mend (auth/parse/404, a request that already took too long) fails fast.
  */
 suspend fun <T> withRetry(
     maxAttempts: Int = 3,
@@ -66,13 +68,13 @@ suspend fun <T> withRetry(
         } catch (e: ProviderException) {
             val delayMillis = when {
                 e is ProviderException.RateLimited ->
-                    e.retryAfterSeconds?.let { (it * 1000).coerceAtMost(maxDelayMillis) }
-                        ?: (baseDelayMillis * attempt)
+                    (e.retryAfterSeconds?.let { it * 1000 } ?: (baseDelayMillis * attempt))
+                        .also { if (it > maxDelayMillis) throw e }
                 e is ProviderException.Http && e.code >= 500 -> baseDelayMillis * (1L shl (attempt - 1))
                 e is ProviderException.Unavailable -> baseDelayMillis * (1L shl (attempt - 1))
                 e is ProviderException.Offline -> {
                     // One quick retry for flaky connections, then give up.
-                    if (attempt >= 2) throw e
+                    if (attempt >= 2 || e.cause is InterruptedIOException) throw e
                     baseDelayMillis
                 }
                 else -> throw e

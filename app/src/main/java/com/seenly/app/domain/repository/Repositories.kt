@@ -192,6 +192,18 @@ interface CatalogRepository {
 
     /** Opportunistic background refresh of airing data for currently watched titles. */
     suspend fun refreshAiringForWatchedTitles(limit: Int = 5)
+
+    /** Fetches again what a source does not allow to be kept for long. */
+    suspend fun refreshOld(limit: Int = 10)
+
+    /**
+     * Cast, trailer and where to watch, which need an account, and related titles that are not in
+     * the library yet. Empty when nothing is known.
+     */
+    suspend fun extras(mediaId: Long): Outcome<com.seenly.app.domain.providers.TitleExtras>
+
+    /** Looks for the Rotten Tomatoes rating of a title in the library that has none yet. */
+    suspend fun findTomatoes(mediaId: Long)
 }
 
 interface SettingsRepository {
@@ -205,6 +217,7 @@ interface SettingsRepository {
 
     /** Candidate keys ("PROVIDER/externalId") swiped away in the recommendation deck. */
     suspend fun setDeckDismissedCandidates(keys: Set<String>)
+    suspend fun setEpisodeSquares(squares: Boolean)
 }
 
 enum class ImportMode { MERGE, REPLACE }

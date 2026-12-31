@@ -45,6 +45,13 @@ val TvmazeJson: Json = Json {
     coerceInputValues = true
 }
 
+/** For answers whose field names are written out in the code. */
+val PlainJson: Json = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    coerceInputValues = true
+}
+
 object Endpoints {
     const val ANILIST = "https://graphql.anilist.co/"
     const val CINEMETA = "https://v3-cinemeta.strem.io/"
@@ -81,5 +88,8 @@ fun anilistRetrofit(client: OkHttpClient): Retrofit = retrofit(Endpoints.ANILIST
 fun cinemetaRetrofit(client: OkHttpClient): Retrofit = retrofit(Endpoints.CINEMETA, client, CinemetaJson)
 
 fun tvmazeRetrofit(client: OkHttpClient): Retrofit = retrofit(Endpoints.TVMAZE, client, TvmazeJson)
+
+/** [server] is our own server, which passes the question on. */
+fun tmdbRetrofit(server: String, client: OkHttpClient): Retrofit = retrofit("$server/v1/tmdb/", client, PlainJson)
 
 fun jikanRetrofit(client: OkHttpClient): Retrofit = retrofit(Endpoints.JIKAN, client, ProviderJson)

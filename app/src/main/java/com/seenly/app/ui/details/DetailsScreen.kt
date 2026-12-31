@@ -1,7 +1,6 @@
 package com.seenly.app.ui.details
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,15 +28,11 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +60,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,7 +74,6 @@ import com.seenly.app.domain.model.Media
 import com.seenly.app.domain.model.MediaList
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
-import com.seenly.app.domain.model.Season
 import com.seenly.app.domain.model.WatchEvent
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.ui.appErrorText
@@ -85,14 +82,18 @@ import com.seenly.app.ui.components.ConfirmDialog
 import com.seenly.app.ui.components.DatePickerModal
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.ExtrasHeading
+import com.seenly.app.ui.components.LoadingTitlePage
+import com.seenly.app.ui.components.ProviderPosterCard
+import com.seenly.app.ui.components.ProviderTitleSheet
 import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.RatingStars
+import com.seenly.app.ui.components.Shelf
 import com.seenly.app.ui.components.SurfaceCard
+import com.seenly.app.ui.components.TitleExtrasSection
 import com.seenly.app.ui.components.displayName
-import com.seenly.app.ui.components.eventTypeLabel
 import com.seenly.app.ui.components.mediaListName
 import com.seenly.app.ui.components.mediaTypeLabel
-import com.seenly.app.ui.components.watchStatusLabel
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.formatRating
 import com.seenly.app.ui.seenlyViewModel
@@ -103,6 +104,7 @@ fun DetailsScreen(
     container: AppContainer,
     mediaId: Long,
     onBack: () -> Unit,
+    onOpenMedia: (Long) -> Unit,
     viewModel: DetailsViewModel = seenlyViewModel(key = "details_$mediaId") {
         DetailsViewModel(container, mediaId)
     },
@@ -138,7 +140,6 @@ fun DetailsScreen(
     var showDelete by rememberSaveable { mutableStateOf(false) }
     var showReset by rememberSaveable { mutableStateOf(false) }
     var showLists by rememberSaveable { mutableStateOf(false) }
-    var showStatusMenu by rememberSaveable { mutableStateOf(false) }
     var showAllEpisodes by rememberSaveable(mediaId) { mutableStateOf(false) }
     var openEpisodeId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showRewatchDialog by rememberSaveable { mutableStateOf(false) }
@@ -163,9 +164,7 @@ fun DetailsScreen(
     }
 
     if (state.loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+        LoadingTitlePage()
         return
     }
 
@@ -192,6 +191,10 @@ fun DetailsScreen(
     val summary = state.summary
     val status = summary?.status ?: WatchStatus.PLAN_TO_WATCH
     val isMovie = !media.type.hasEpisodes
+    val tabs = if (isMovie) TitleTab.entries - TitleTab.EPISODES else TitleTab.entries
+    var openTab by rememberSaveable(mediaId) { mutableStateOf(tabs.first()) }
+    // A title can be changed from a series into a film.
+    val tab = openTab.takeIf { it in tabs } ?: tabs.first()
     val episodeById = state.episodes.associateBy { it.id }
     val seasonById = state.seasons.associateBy { it.id }
     val selectedSeason = state.seasons.firstOrNull { it.id == expandedSeasonId }
@@ -200,63 +203,42 @@ fun DetailsScreen(
         ?.let { season -> state.episodes.filter { it.seasonId == season.id } }
         .orEmpty()
 
+    val historyGroups = remember(state.history, state.episodes) { groupHistory(state.history, episodeById) }
+    var openedHistory by rememberSaveable(mediaId) { mutableStateOf<List<Long>?>(null) }
+    val openHistory = openGroups(openedHistory, historyGroups)
+
     val list = rememberLazyListState()
-    val artworkAtTop by remember {
-        derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 500 }
+    // Until the title beside the poster reaches the buttons.
+    val artworkHeight = with(LocalDensity.current) { 110.dp.toPx() }
+    val artworkAtTop by remember(artworkHeight) {
+        derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < artworkHeight }
     }
     ArtworkBehindStatusBar(visible = artworkAtTop)
     val columns = (LocalConfiguration.current.screenWidthDp / 74).coerceIn(4, 12)
     val gridEpisodes = if (state.seasons.isEmpty()) state.episodes else selectedSeasonEpisodes
     val nextId = summary?.nextEpisode?.id
-    val shownEpisodes = if (showAllEpisodes) gridEpisodes else gridEpisodes.aroundNext(columns)
+    val pictures = remember(gridEpisodes) { gridEpisodes.any { !it.stillUrl.isNullOrBlank() } }
+    val shownEpisodes = when {
+        showAllEpisodes -> gridEpisodes
+        state.episodeSquares -> gridEpisodes.aroundNext(columns, rows = 6, longerThan = 60)
+        else -> gridEpisodes.aroundNext(columns = 1, rows = 10, longerThan = 15)
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
             item(key = "header") {
                 TitleHeader(media)
             }
-            item(key = "status") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        QuietButton(
-                            onClick = { showStatusMenu = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(watchStatusLabel(status), modifier = Modifier.weight(1f, fill = false))
-                            Icon(Icons.Rounded.ArrowDropDown, contentDescription = stringResource(R.string.status_change))
-                        }
-                        DropdownMenu(
-                            expanded = showStatusMenu,
-                            onDismissRequest = { showStatusMenu = false },
-                        ) {
-                            WatchStatus.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(watchStatusLabel(option)) },
-                                    onClick = {
-                                        showStatusMenu = false
-                                        viewModel.setStatus(option)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    QuietButton(onClick = { showReview = true }, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            if (media.personalRating != null) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            contentDescription = stringResource(R.string.details_rating)
-                                .takeIf { media.personalRating != null },
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(formatRating(media.personalRating) ?: stringResource(R.string.details_rate))
-                    }
-                }
+            item(key = "actions") {
+                TitleActions(
+                    status = status,
+                    rating = media.personalRating,
+                    favorite = state.favorite,
+                    onStatus = viewModel::setStatus,
+                    onRate = { showReview = true },
+                    onFavorite = viewModel::toggleFavorite,
+                    onLists = { showLists = true },
+                )
             }
             if (errorText != null) {
                 item(key = "error") {
@@ -264,7 +246,7 @@ fun DetailsScreen(
                 }
             }
             item(key = "next") {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp)) {
+                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
                     if (isMovie) {
                         MovieAction(
                             watched = status == WatchStatus.COMPLETED,
@@ -276,14 +258,19 @@ fun DetailsScreen(
                             summary = summary,
                             season = summary?.nextEpisode?.let { seasonById[it.seasonId] },
                             today = state.today,
+                            backdrop = media.backdropUrl,
                             onSeen = { summary?.nextEpisode?.let(viewModel::markEpisode) },
                         )
                     }
                 }
             }
 
-            if (!isMovie && state.episodes.isNotEmpty()) {
-                if (state.seasons.isNotEmpty()) {
+            item(key = "tabs") {
+                TitleTabs(tabs, selected = tab, onSelect = { openTab = it })
+            }
+
+            if (tab == TitleTab.EPISODES && state.episodes.isNotEmpty()) {
+                if (state.seasons.size > 1) {
                     item(key = "seasons") {
                         SeasonTabs(
                             seasons = state.seasons,
@@ -310,24 +297,40 @@ fun DetailsScreen(
                             episodes = gridEpisodes,
                             today = state.today,
                             onMarkSeason = selectedSeason?.let { { viewModel.markSeasonWatched(it.id) } },
+                            squares = state.episodeSquares,
+                            onSquares = viewModel::showEpisodeSquares,
                         )
                     }
-                    items(shownEpisodes.chunked(columns), key = { "row_${it.first().id}" }) { row ->
-                        EpisodeCells(
-                            episodes = row,
-                            columns = columns,
-                            nextId = nextId,
-                            today = state.today,
-                            onTap = { episode ->
-                                // A seen episode is never unmarked by one stray tap.
-                                if (episode.watched || !episode.hasAired(state.today)) {
-                                    openEpisodeId = episode.id
-                                } else {
-                                    viewModel.markUpTo(episode)
-                                }
-                            },
-                            onHold = { openEpisodeId = it.id },
-                        )
+                    // A seen episode is never unmarked by one stray tap.
+                    val onMark = { episode: Episode ->
+                        if (episode.watched || !episode.hasAired(state.today)) {
+                            openEpisodeId = episode.id
+                        } else {
+                            viewModel.markUpTo(episode)
+                        }
+                    }
+                    if (state.episodeSquares) {
+                        items(shownEpisodes.chunked(columns), key = { "row_${it.first().id}" }) { row ->
+                            EpisodeCells(
+                                episodes = row,
+                                columns = columns,
+                                nextId = nextId,
+                                today = state.today,
+                                onTap = onMark,
+                                onHold = { openEpisodeId = it.id },
+                            )
+                        }
+                    } else {
+                        items(shownEpisodes, key = { "episode_${it.id}" }) { episode ->
+                            EpisodeRow(
+                                episode = episode,
+                                isNext = episode.id == nextId,
+                                today = state.today,
+                                pictures = pictures,
+                                onOpen = { openEpisodeId = episode.id },
+                                onMark = { onMark(episode) },
+                            )
+                        }
                     }
                     if (shownEpisodes.size < gridEpisodes.size) {
                         item(key = "show_all") {
@@ -340,7 +343,7 @@ fun DetailsScreen(
                         }
                     }
                 }
-            } else if (!isMovie) {
+            } else if (tab == TitleTab.EPISODES) {
                 item(key = "no_episodes") {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Text(
@@ -362,96 +365,113 @@ fun DetailsScreen(
                 }
             }
 
-            media.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
-                item(key = "synopsis") {
-                    Spacer(Modifier.height(20.dp))
-                    SynopsisSection(synopsis = synopsis)
+            if (tab == TitleTab.ABOUT) {
+                media.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
+                    item(key = "synopsis") {
+                        SynopsisSection(synopsis = synopsis)
+                    }
                 }
-            }
-            if (media.genres.isNotEmpty()) {
-                item(key = "genres") {
-                    Text(
-                        text = media.genres.joinToString(" · "),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
+                if (media.genres.size > 3) {
+                    item(key = "genres") {
+                        Text(
+                            text = media.genres.joinToString(" · "),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                        )
+                    }
                 }
-            }
-            item(key = "ratings") {
-                ExternalRatingsRow(media)
-            }
-            item(key = "review") {
-                Spacer(Modifier.height(16.dp))
-                ReviewSection(
-                    media = media,
-                    revealSpoiler = revealSpoiler,
-                    onToggleSpoiler = { revealSpoiler = !revealSpoiler },
-                    onEdit = { showReview = true },
-                )
-            }
-            item(key = "rewatches") {
-                RewatchCard(
-                    count = summary?.rewatchCount ?: 0,
-                    onEdit = { showRewatchDialog = true },
-                )
-            }
-            summary?.let { progress ->
-                if (progress.startDate != null || progress.completionDate != null) {
-                    item(key = "dates") {
-                        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                            progress.startDate?.let { DateLine(stringResource(R.string.details_started), it) }
-                            progress.completionDate?.let { DateLine(stringResource(R.string.details_completed), it) }
+                if (!state.extras.isEmpty) {
+                    item(key = "extras") {
+                        TitleExtrasSection(state.extras, side = 20.dp, modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+                if (state.extras.related.isNotEmpty()) {
+                    item(key = "related") {
+                        Column(Modifier.padding(top = 16.dp)) {
+                            ExtrasHeading(stringResource(R.string.related_titles), Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                            Shelf {
+                                items(state.extras.related, key = { "related_${it.provider}_${it.externalId}" }) { item ->
+                                    ProviderPosterCard(
+                                        item = item,
+                                        onClick = { viewModel.openRelated(item) },
+                                        onAdd = null,
+                                        added = false,
+                                        modifier = Modifier.width(112.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "source") {
+                    val source = media.metadataSource?.takeIf { it != ProviderId.MANUAL }
+                    val lines = if (source == null) {
+                        listOf(stringResource(R.string.details_source_manual))
+                    } else {
+                        listOf(
+                            stringResource(R.string.details_metadata_source, source.displayName()),
+                            stringResource(R.string.details_metadata_note),
+                            stringResource(R.string.details_provider_attribution),
+                        ) + listOfNotNull(
+                            stringResource(R.string.extras_source).takeIf { state.extras.fromTmdb },
+                            stringResource(R.string.rating_source_note).takeIf { media.ratingsUpdatedAt != null },
+                        )
+                    }
+                    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp)) {
+                        lines.forEach { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
             }
-            item(key = "history") {
-                if (isMovie) {
-                    MovieHistorySection(
-                        events = state.history,
-                        onEditDate = { editingEvent = it },
-                        onDelete = { deletingEvent = it },
-                    )
-                } else {
-                    SeriesHistorySection(
-                        events = state.history,
-                        episodeById = episodeById,
-                        seasonById = seasonById,
-                        onEditDate = { editingEvent = it },
-                        onDelete = { deletingEvent = it },
+
+            if (tab == TitleTab.ACTIVITY) {
+                item(key = "review") {
+                    ReviewSection(
+                        media = media,
+                        revealSpoiler = revealSpoiler,
+                        onToggleSpoiler = { revealSpoiler = !revealSpoiler },
+                        onEdit = { showReview = true },
                     )
                 }
-            }
-            item(key = "source") {
-                val source = media.metadataSource?.takeIf { it != ProviderId.MANUAL }
-                val lines = if (source == null) {
-                    listOf(stringResource(R.string.details_source_manual))
-                } else {
-                    listOf(
-                        stringResource(R.string.details_metadata_source, source.displayName()),
-                        stringResource(R.string.details_metadata_note),
-                        stringResource(R.string.details_provider_attribution),
+                item(key = "rewatches") {
+                    RewatchCard(
+                        count = summary?.rewatchCount ?: 0,
+                        onEdit = { showRewatchDialog = true },
                     )
                 }
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp)) {
-                    lines.forEach { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                summary?.let { progress ->
+                    if (progress.startDate != null || progress.completionDate != null) {
+                        item(key = "dates") {
+                            Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                                progress.startDate?.let { DateLine(stringResource(R.string.details_started), it) }
+                                progress.completionDate?.let { DateLine(stringResource(R.string.details_completed), it) }
+                            }
+                        }
                     }
                 }
+                history(
+                    groups = historyGroups,
+                    isMovie = isMovie,
+                    open = openHistory,
+                    onToggle = { id -> openedHistory = if (id in openHistory) openHistory - id else openHistory + id },
+                    episodeById = episodeById,
+                    seasonById = seasonById,
+                    onEditDate = { editingEvent = it },
+                    onDelete = { deletingEvent = it },
+                )
+                item(key = "end") { Spacer(Modifier.height(32.dp)) }
             }
         }
 
         TitleBar(
             title = media.title.takeIf { !artworkAtTop },
-            favorite = state.favorite,
             onBack = onBack,
-            onToggleFavorite = viewModel::toggleFavorite,
-            onAddToList = { showLists = true },
         ) { close ->
             if (media.metadataSource != null && media.metadataSource != ProviderId.MANUAL) {
                 DropdownMenuItem(
@@ -508,6 +528,24 @@ fun DetailsScreen(
             },
             onUnsee = { close(); viewModel.unmarkEpisode(episode) },
             onWatchAgain = { close(); viewModel.recordRewatch(episode.id) },
+        )
+    }
+
+    state.related?.let { related ->
+        ProviderTitleSheet(
+            item = related.item,
+            details = related.details,
+            loading = related.loading,
+            busy = related.adding,
+            error = related.error,
+            libraryId = related.libraryId,
+            onAdd = viewModel::addRelated,
+            onOpenInLibrary = { id ->
+                viewModel.closeRelated()
+                onOpenMedia(id)
+            },
+            onDismissError = viewModel::dismissRelatedError,
+            onDismiss = viewModel::closeRelated,
         )
     }
 
@@ -608,7 +646,7 @@ fun DetailsScreen(
 }
 
 @Composable
-private fun SectionTitle(title: String, trailing: String? = null) {
+internal fun SectionTitle(title: String, trailing: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -627,78 +665,33 @@ private fun SectionTitle(title: String, trailing: String? = null) {
 }
 
 @Composable
-private fun ExternalRatingsRow(media: Media) {
-    data class Badge(val label: String, val value: String)
-
-    val badges = buildList {
-        media.imdbRating?.let { score ->
-            add(Badge(stringResource(R.string.rating_imdb), formatRating(score).orEmpty()))
-        }
-        media.rottenTomatoesRating?.let { score ->
-            add(Badge(stringResource(R.string.rating_rotten_tomatoes), "$score%"))
-        }
-        media.malRating?.let { score ->
-            add(Badge(stringResource(R.string.rating_myanimelist), formatRating(score).orEmpty()))
-        }
-    }
-    if (badges.isEmpty()) return
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        badges.forEach { badge ->
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.small,
-            ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(
-                        text = badge.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(text = badge.value, style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
-    }
-    if (media.ratingsUpdatedAt != null) {
-        Text(
-            text = stringResource(R.string.rating_source_note),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
 private fun RewatchCard(
     count: Int,
     onEdit: () -> Unit,
 ) {
     SurfaceCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.details_rewatch_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = stringResource(R.string.details_rewatch_count, count),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedButton(onClick = onEdit) {
-                Icon(Icons.Rounded.Replay, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.details_set_rewatch_count))
-            }
-        }
+        TextBesideButton(
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.details_rewatch_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.details_rewatch_count, count),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            button = {
+                OutlinedButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Replay, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.details_set_rewatch_count))
+                }
+            },
+        )
     }
 }
 
@@ -748,127 +741,21 @@ private fun RewatchDialog(
 }
 
 @Composable
-private fun SeriesHistorySection(
-    events: List<WatchEvent>,
-    episodeById: Map<Long, Episode>,
-    seasonById: Map<Long, Season>,
-    onEditDate: (WatchEvent) -> Unit,
-    onDelete: (WatchEvent) -> Unit,
-) {
-    if (events.isEmpty()) return
-    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SectionTitle(
-        title = stringResource(R.string.details_history),
-        trailing = stringResource(R.string.details_events_count, events.size),
-    )
-    events.take(50).forEach { event ->
-        val episode = event.episodeId?.let { episodeById[it] }
-        val season = episode?.let { seasonById[it.seasonId] }
-        HistoryRow(
-            event = event,
-            label = if (episode != null) {
-                buildString {
-                    if (season?.number != null) {
-                        append(stringResource(R.string.season_short, season.number))
-                        append(" · ")
-                    }
-                    append(stringResource(R.string.episode_short, episode.number ?: 0))
-                    episode.title?.let {
-                        append(" · ")
-                        append(it)
-                    }
-                }
-            } else {
-                stringResource(R.string.details_full_rewatch)
-            },
-            onEditDate = { onEditDate(event) },
-            onDelete = { onDelete(event) },
-        )
-    }
-}
-
-@Composable
-private fun MovieHistorySection(
-    events: List<WatchEvent>,
-    onEditDate: (WatchEvent) -> Unit,
-    onDelete: (WatchEvent) -> Unit,
-) {
-    if (events.isEmpty()) return
-    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    SectionTitle(
-        title = stringResource(R.string.details_history),
-        trailing = stringResource(R.string.details_events_count, events.size),
-    )
-    events.take(50).forEach { event ->
-        HistoryRow(
-            event = event,
-            label = stringResource(R.string.details_movie),
-            onEditDate = { onEditDate(event) },
-            onDelete = { onDelete(event) },
-        )
-    }
-}
-
-@Composable
-private fun HistoryRow(
-    event: WatchEvent,
-    label: String,
-    onEditDate: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${event.localDate.formatMedium()} · ${eventTypeLabel(event.eventType)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onEditDate) {
-            Icon(
-                Icons.Rounded.Edit,
-                contentDescription = stringResource(R.string.details_edit_date),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        IconButton(onClick = onDelete) {
-            Icon(
-                Icons.Rounded.Delete,
-                contentDescription = stringResource(R.string.delete),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
 private fun SynopsisSection(synopsis: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var cut by remember(synopsis) { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
         Text(
-            text = stringResource(R.string.synopsis),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
             text = synopsis,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else 5,
+            // Often in English, also when the app is in Arabic.
+            style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+            onTextLayout = { if (!expanded) cut = it.hasVisualOverflow },
+            maxLines = if (expanded) Int.MAX_VALUE else 6,
             overflow = TextOverflow.Ellipsis,
         )
-        if (synopsis.length > 220) {
-            TextButton(onClick = { expanded = !expanded }) {
+        if (cut || expanded) {
+            // The label, not its touch area, starts at the margin.
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.offset(x = (-12).dp)) {
                 Text(
                     stringResource(
                         if (expanded) R.string.show_less else R.string.show_more,
@@ -890,22 +777,24 @@ private fun ReviewSection(
     val hasNotes = !media.personalNotes.isNullOrBlank()
     if (!hasReview && !hasNotes && media.personalRating == null) {
         SurfaceCard(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.details_review),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = stringResource(R.string.details_review_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = onEdit) {
-                    Text(stringResource(R.string.details_write_review))
-                }
-            }
+            TextBesideButton(
+                text = {
+                    Column(Modifier.padding(end = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.details_review),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = stringResource(R.string.details_review_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                button = {
+                    OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.details_write_review)) }
+                },
+            )
         }
         return
     }
@@ -943,7 +832,7 @@ private fun ReviewSection(
                 } else {
                     Text(
                         text = media.review.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     )
                     if (media.reviewIsSpoiler) {
                         TextButton(onClick = onToggleSpoiler) {

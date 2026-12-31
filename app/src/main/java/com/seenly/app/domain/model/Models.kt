@@ -25,7 +25,9 @@ data class Media(
     /** External ratings, best-effort. Null means "not known", never a guess. */
     val imdbId: String? = null,
     val imdbRating: Double? = null,
+    /** Critics; [rottenTomatoesAudience] is what everyone else gave. */
     val rottenTomatoesRating: Int? = null,
+    val rottenTomatoesAudience: Int? = null,
     val malRating: Double? = null,
     val ratingsUpdatedAt: Long? = null,
     val metadataSource: ProviderId? = null,

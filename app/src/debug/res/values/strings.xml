@@ -1,0 +1,4 @@
+<resources>
+    <!-- The test version stands next to the real app on the phone. -->
+    <string name="app_name">Seenly Test</string>
+</resources>

@@ -164,8 +164,11 @@ object AniListMapper {
         val episodes = episodeCount?.let { count ->
             (1..count).map { number ->
                 val projected = if (start != null && hasExactStart) {
+                    val nextKnown = airDates.filterKeys { it > number }.values.minOrNull()
                     start.plusWeeks((number - 1).toLong())
                         .takeIf { expected -> end == null || !expected.isAfter(end) }
+                        // Several first episodes often air on one day.
+                        ?.let { expected -> if (nextKnown != null && nextKnown < expected) maxOf(start, nextKnown) else expected }
                 } else {
                     null
                 }
@@ -176,6 +179,7 @@ object AniListMapper {
                     synopsis = null,
                     runtimeMinutes = media.duration,
                     airDate = airDates[number] ?: projected,
+                    airDateGuessed = number !in airDates,
                 )
             }
         }.orEmpty()

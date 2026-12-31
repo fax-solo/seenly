@@ -49,10 +49,8 @@ data class DiscoverUiState(
     val addedByLinking: Boolean = false,
     val addError: AppError? = null,
 ) {
-    fun libraryId(item: ProviderMedia): Long? = inLibrary[item.link]
+    fun libraryId(item: ProviderMedia): Long? = (listOf(item.link) + item.sameAs).firstNotNullOfOrNull(inLibrary::get)
 }
-
-val ProviderMedia.link: ProviderLink get() = ProviderLink(provider, externalId)
 
 class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -132,7 +130,11 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Re-runs the current query or trending feed from the first page. */
-    fun refresh() = search()
+    fun refresh() {
+        search()
+        // Missing when the page was first opened offline.
+        if (_state.value.seasonal.isEmpty()) loadSeasonal()
+    }
 
     fun selectCategory(category: MediaCategory?) {
         _state.update { it.copy(category = category) }
@@ -160,11 +162,13 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
                 container.catalogRepository
                     .observeLibraryMatch(item.provider, item.externalId)
                     .first()
-            }.getOrNull()
+            }.getOrNull() ?: _state.value.libraryId(item)
             _state.update { it.copy(selectedLocalId = localId) }
             when (val result = container.catalogRepository.details(item.provider, item.externalId)) {
                 is Outcome.Success -> _state.update {
-                    it.copy(selectedDetails = result.value, selectedLoading = false)
+                    // The details also know the title's names in other catalogues.
+                    val known = it.selectedLocalId ?: result.value.additionalLinks.firstNotNullOfOrNull(it.inLibrary::get)
+                    it.copy(selectedDetails = result.value, selectedLoading = false, selectedLocalId = known)
                 }
                 is Outcome.Failure -> _state.update {
                     it.copy(selectedLoading = false, importError = result.error)

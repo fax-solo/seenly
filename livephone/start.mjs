@@ -10,6 +10,7 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localDatabase, serve } from '../server/local.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = dirname(here);
 const PORT = Number(process.env.LIVEPHONE_PORT || 4750);
@@ -18,6 +19,11 @@ const work = join(root, 'build', 'livephone');
 const windows = process.platform === 'win32';
 const exe = (dir) => join(dir, 'bin', windows ? 'java.exe' : 'java');
 const token = randomBytes(16).toString('hex');
+
+// Accounts made on the live phone stay on this computer.
+const accountsFile = join(root, 'build', 'server', 'accounts.db');
+mkdirSync(dirname(accountsFile), { recursive: true });
+const accounts = await serve({ db: localDatabase(accountsFile) });
 
 function findJava() {
   if (process.env.JAVA_HOME && existsSync(exe(process.env.JAVA_HOME))) return process.env.JAVA_HOME;
@@ -99,6 +105,7 @@ function prepare() {
     '-Xmx900m', '-Dfile.encoding=UTF-8', '-Djava.awt.headless=true',
     '--add-opens=java.base/java.lang=ALL-UNNAMED', '--add-opens=java.base/java.util=ALL-UNNAMED',
     `-Dlive.port=${link.address().port}`, `-Dlive.token=${token}`, `-Dlive.density=${DENSITY}`,
+    `-Dlive.accounts=http://127.0.0.1:${accounts.address().port}`,
     `-Dlive.folder=${work}`, `-Dlive.samples=${join(here, 'samples')}`, 'com.seenly.app.live.Standby',
   ], { cwd: join(root, 'app'), stdio: ['pipe', 'pipe', 'pipe'] });
   const keep = (d) => { mine.log = (mine.log + d).slice(-20000); };

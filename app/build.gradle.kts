@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,6 +9,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// The key lives outside the project (see README, "Signing"). Without it a release build is unsigned.
+val signingFile = File(
+    providers.gradleProperty("seenly.signing").orNull
+        ?: "${System.getProperty("user.home")}/Seenly-signing/signing.properties",
+)
+
 android {
     namespace = "com.seenly.app"
     compileSdk = 36
@@ -16,11 +23,25 @@ android {
         applicationId = "com.seenly.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+        // The account server. Empty until it is online; the Account page is then left out.
+        buildConfigField("String", "CLOUD_URL", "\"${providers.gradleProperty("seenly.cloud").orNull.orEmpty()}\"")
+    }
+
+    signingConfigs {
+        if (signingFile.isFile) {
+            val signing = Properties().apply { signingFile.inputStream().use(::load) }
+            create("release") {
+                storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
+                keyAlias = signing.getProperty("keyAlias")
+                storePassword = signing.getProperty("password")
+                keyPassword = signing.getProperty("password")
+            }
+        }
     }
 
     buildTypes {
@@ -35,9 +56,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Intentionally unsigned. Add a private release signing config
-            // before distributing a release build; never ship debug-signed
-            // artifacts as production releases.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

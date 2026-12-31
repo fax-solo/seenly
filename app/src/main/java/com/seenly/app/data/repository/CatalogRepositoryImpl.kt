@@ -7,8 +7,11 @@ import com.seenly.app.core.common.Outcome
 import com.seenly.app.core.database.SeenlyDatabase
 import com.seenly.app.core.network.toAppError
 import com.seenly.app.core.time.IsoDates.toLocalDateOrNull
+import com.seenly.app.data.local.entity.MediaEntity
+import com.seenly.app.data.local.entity.ProviderIdEntity
 import com.seenly.app.data.remote.anilist.AniListProvider
 import com.seenly.app.data.remote.cinemeta.CinemetaProvider
+import com.seenly.app.data.remote.tmdb.TmdbProvider
 import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
@@ -20,20 +23,24 @@ import com.seenly.app.domain.providers.ProviderInfo
 import com.seenly.app.domain.providers.ProviderLink
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
+import com.seenly.app.domain.providers.SearchRanking
+import com.seenly.app.domain.providers.TitleExtras
 import com.seenly.app.domain.repository.CatalogRepository
+import java.time.LocalDate
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.LocalDate
-import java.util.Locale
 
 /**
  * Provider-facing catalog operations. All provider failures are converted into
@@ -96,12 +103,13 @@ class CatalogRepositoryImpl(
             val result = queryInParallel(sources, page.coerceAtLeast(1)) { source, requestedPage ->
                 source.search(q, type, requestedPage)
             }
-            if (!result.anySuccess) {
-                return@call Outcome.Failure(AppError.Unknown(null))
+            val offline = result.items.isEmpty() && result.error is AppError.Offline
+            if (!result.anySuccess || offline) {
+                return@call Outcome.Failure(result.error ?: AppError.Unavailable)
             }
             Outcome.Success(
                 Paged(
-                    items = dedupe(result.items),
+                    items = SearchRanking.rank(q, result.items, ::providerOrder, ::candidateKey),
                     page = page.coerceAtLeast(1),
                     hasMore = result.hasMore,
                 ),
@@ -134,8 +142,9 @@ class CatalogRepositoryImpl(
                 val result = queryInParallel(sources, page.coerceAtLeast(1)) { source, requestedPage ->
                     source.trending(type, requestedPage)
                 }
-                if (!result.anySuccess) {
-                    return@call Outcome.Failure(AppError.Unknown(null))
+                // Not every source has a list of what is popular, so an empty one proves nothing.
+                if (result.items.isEmpty() && result.error != null) {
+                    return@call Outcome.Failure(result.error)
                 }
                 Outcome.Success(
                     Paged(dedupe(result.items), page.coerceAtLeast(1), result.hasMore),
@@ -338,8 +347,7 @@ class CatalogRepositoryImpl(
     override suspend fun recommendationCandidates(limit: Int): Outcome<List<ProviderMedia>> =
         withContext(dispatchers.io) {
             call {
-                val profile = tasteProfile()
-                Outcome.Success(collectCandidates(profile, limit))
+                collectCandidates(tasteProfile(), limit)
             }
         }
 
@@ -354,6 +362,79 @@ class CatalogRepositoryImpl(
                 // Background refresh is best-effort; stale metadata is harmless.
             }
         }
+    }
+
+    override suspend fun refreshOld(limit: Int) = withContext(dispatchers.io) {
+        val before = clock.nowMillis() - TMDB_KEEP_MS
+        for (mediaId in mediaDao.notUpdatedSince(ProviderId.TMDB.name, before, limit)) refresh(mediaId)
+    }
+
+    private class KeptExtras(val at: Long, val extras: TitleExtras)
+
+    private val extras = ConcurrentHashMap<String, KeptExtras>()
+
+    override suspend fun extras(mediaId: Long): Outcome<TitleExtras> = withContext(dispatchers.io) {
+        call {
+            val media = mediaDao.getById(mediaId) ?: return@call Outcome.Success(TitleExtras())
+            val links = mediaDao.providerIdsFor(mediaId)
+            val anime = links.firstOrNull { it.provider == ProviderId.ANILIST.name }
+            // One source not answering does not hide what the other knows.
+            val found = coroutineScope {
+                val related = async { attempt { anime?.let { animeRelated(it.externalId) } } }
+                val extras = attempt { tmdbExtras(media, links) } ?: TitleExtras()
+                related.await()?.let { extras.copy(related = it) } ?: extras
+            }
+            val library = observeLibraryLinks().first()
+            Outcome.Success(found.copy(related = found.related.filter { it.link !in library }.distinctBy { it.link }.take(MAX_RELATED)))
+        }
+    }
+
+    override suspend fun findTomatoes(mediaId: Long) = withContext(dispatchers.io) {
+        val source = enricher ?: return@withContext
+        val media = mediaDao.getById(mediaId) ?: return@withContext
+        if (media.rottenTomatoesRating != null) return@withContext
+        val isSeries = (MediaType.fromStorage(media.type) ?: return@withContext).hasEpisodes
+        val ids = buildMap {
+            mediaDao.providerIdsFor(mediaId).forEach { link ->
+                ProviderId.fromStorage(link.provider)?.let { MetadataEnricher.wikidataProperty(it, isSeries) }
+                    ?.let { put(it, link.externalId.substringAfterLast('/')) }
+            }
+            media.imdbId?.let { put(MetadataEnricher.WIKIDATA_IMDB, it) }
+        }
+        val found = attempt {
+            source.tomatoes(media.title, media.alternateTitles, media.releaseDate?.toLocalDateOrNull(), isSeries, ids)
+        } ?: return@withContext
+        mediaDao.setTomatoes(mediaId, found.critics, found.audience, clock.nowMillis())
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T?): T? = try {
+        block()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun kept(key: String, fetch: suspend () -> TitleExtras): TitleExtras =
+        extras[key]?.takeIf { clock.nowMillis() - it.at < EXTRAS_KEEP_MS }?.extras
+            ?: fetch().also { extras[key] = KeptExtras(clock.nowMillis(), it) }
+
+    private suspend fun tmdbExtras(media: MediaEntity, links: List<ProviderIdEntity>): TitleExtras? {
+        val source = (providers[ProviderId.TMDB] as? TmdbProvider)?.takeIf { it.isConfigured() } ?: return null
+        val id = links.firstOrNull { it.provider == ProviderId.TMDB.name }?.externalId
+            ?: (media.imdbId ?: links.firstOrNull { it.provider == ProviderId.CINEMETA.name }?.externalId?.substringAfter('/'))
+                ?.let { source.findByImdb(it, isSeries = MediaType.fromStorage(media.type)?.isSeries == true) }
+            ?: return null
+        return kept(id) { source.extras(id) }
+    }
+
+    /** Films, side stories and the like first, then what people recommend. */
+    private suspend fun animeRelated(externalId: String): List<ProviderMedia>? {
+        val source = providers[ProviderId.ANILIST] ?: return null
+        return kept("anilist/$externalId") {
+            val found = source.related(externalId).filter { it.relation in RELATIONS }
+            TitleExtras(related = found.sortedBy { RELATIONS.indexOf(it.relation) }.map { it.media })
+        }.related
     }
 
     // --- Recommendation deck internals ---
@@ -473,7 +554,7 @@ class CatalogRepositoryImpl(
         )
     }
 
-    private suspend fun collectCandidates(profile: TasteProfile, limit: Int): List<ProviderMedia> {
+    private suspend fun collectCandidates(profile: TasteProfile, limit: Int): Outcome<List<ProviderMedia>> {
         val anilist = providers[ProviderId.ANILIST] as? AniListProvider
         val cinemeta = providers[ProviderId.CINEMETA] as? CinemetaProvider
         val collected = mutableListOf<ProviderMedia>()
@@ -525,17 +606,19 @@ class CatalogRepositoryImpl(
                 page = 1,
             ) { source, requestedPage ->
                 source.trending(fallbackType, requestedPage)
-            }.items
-            candidates = filterCandidates(fallback, profile)
+            }
+            if (fallback.items.isEmpty() && fallback.error != null) return Outcome.Failure(fallback.error)
+            candidates = filterCandidates(fallback.items, profile)
         }
 
-        return candidates
+        val best = candidates
             .sortedWith(
                 compareByDescending<ProviderMedia> { it.provider to it.externalId in sequelKeys }
                     .thenByDescending { it.score ?: 0.0 }
                     .thenBy { it.title.lowercase(Locale.ROOT) },
             )
             .take(limit.coerceIn(1, MAX_CANDIDATES))
+        return Outcome.Success(best)
     }
 
     private fun filterCandidates(
@@ -594,6 +677,8 @@ class CatalogRepositoryImpl(
         val items: List<ProviderMedia>,
         val hasMore: Boolean,
         val anySuccess: Boolean,
+        /** Why a source did not answer; being offline counts above all. */
+        val error: AppError? = null,
     )
 
     /** Fans out a merged query; one slow provider cannot serialize the rest. */
@@ -608,14 +693,14 @@ class CatalogRepositoryImpl(
                 try {
                     val result = withTimeoutOrNull(timeoutMillis) { block(source, page) }
                     if (result == null) {
-                        QueryBatch(emptyList(), false, false)
+                        QueryBatch(emptyList(), false, false, AppError.Unavailable)
                     } else {
                         QueryBatch(result.items, result.hasMore, true)
                     }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
-                } catch (_: Throwable) {
-                    QueryBatch(emptyList(), false, false)
+                } catch (failure: Throwable) {
+                    QueryBatch(emptyList(), false, false, failure.toAppError())
                 }
             }
         }.awaitAll()
@@ -623,6 +708,7 @@ class CatalogRepositoryImpl(
             items = results.flatMap { it.items },
             hasMore = results.any { it.hasMore },
             anySuccess = results.any { it.anySuccess },
+            error = results.mapNotNull { it.error }.let { errors -> errors.firstOrNull { it is AppError.Offline } ?: errors.firstOrNull() },
         )
     }
 
@@ -641,7 +727,7 @@ class CatalogRepositoryImpl(
                 anilist.ifEmpty { configured.filter { it.id == ProviderId.JIKAN } }
             }
 
-            else -> configured.filter { it.id == ProviderId.CINEMETA || it.id == ProviderId.TVMAZE }
+            else -> configured.filter { it.id == ProviderId.TMDB || it.id == ProviderId.CINEMETA || it.id == ProviderId.TVMAZE }
         }
     }
 
@@ -652,7 +738,8 @@ class CatalogRepositoryImpl(
     private fun dedupe(items: List<ProviderMedia>): List<ProviderMedia> =
         items
             .sortedBy { providerOrder(it.provider) }
-            .distinctBy { candidateKey(it) }
+            .groupBy { candidateKey(it) }.values
+            .map(SearchRanking::merge)
 
     private fun candidateKey(media: ProviderMedia): String = libraryKey(
         title = media.title,
@@ -736,20 +823,27 @@ class CatalogRepositoryImpl(
 
     private fun providerOrder(id: ProviderId?): Int = when (id) {
         ProviderId.ANILIST -> 0
-        ProviderId.CINEMETA -> 1
-        ProviderId.TVMAZE -> 2
-        ProviderId.JIKAN -> 3
-        else -> 4
+        ProviderId.TMDB -> 1
+        ProviderId.CINEMETA -> 2
+        ProviderId.TVMAZE -> 3
+        ProviderId.JIKAN -> 4
+        else -> 5
     }
 
     private companion object {
         val PROVIDER_ORDER = listOf(
             ProviderId.ANILIST,
+            ProviderId.TMDB,
             ProviderId.CINEMETA,
             ProviderId.JIKAN,
             ProviderId.TVMAZE,
         )
         val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
+        /** TMDB allows its data to be kept for 6 months. */
+        const val TMDB_KEEP_MS = 150L * 24 * 60 * 60 * 1000
+        const val MAX_RELATED = 15
+        val RELATIONS = listOf("SEQUEL", "PREQUEL", "PARENT", "SIDE_STORY", "SPIN_OFF", "ALTERNATIVE", "RECOMMENDATION")
+        const val EXTRAS_KEEP_MS = 60L * 60 * 1000
         const val TASTE_RATING = 7.0
         const val FAVORITE_BOOST = 4.0
         const val COMPLETED_BOOST = 3.0

@@ -2,6 +2,7 @@ package com.seenly.app.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.seenly.app.SeededSeries
 import com.seenly.app.TestSupport
 import com.seenly.app.seedMovie
 import com.seenly.app.seedSeries
@@ -160,6 +161,41 @@ class WatchRepositoryTest {
         val summary = repository.observeProgressSummary(series.mediaId).first()
         assertEquals(WatchStatus.COMPLETED, summary.status)
         assertEquals(2, summary.episodesWatched)
+    }
+
+    private suspend fun seedWithSpecials(total: Int?): Pair<SeededSeries, List<Long>> {
+        val series = db.seedSeries()
+        db.mediaDao().update(db.mediaDao().getById(series.mediaId)!!.copy(totalEpisodes = total))
+        val season = db.seasonDao().insert(SeasonEntity(mediaId = series.mediaId, number = null, title = "Specials", episodeCount = 3))
+        val specials = (1..3).map { db.episodeDao().insert(EpisodeEntity(mediaId = series.mediaId, seasonId = season, number = it)) }
+        return series to specials
+    }
+
+    @Test
+    fun `specials neither finish a series nor keep it from finishing`() = runBlocking {
+        val (series, specials) = seedWithSpecials(total = null)
+        val library = LibraryRepositoryImpl(db, TestSupport.clock, TestSupport.dispatchers)
+
+        repository.markEpisodesWatched(series.mediaId, specials + series.episodeIds[0])
+        var summary = repository.observeProgressSummary(series.mediaId).first()
+        assertEquals(WatchStatus.WATCHING, summary.status)
+        assertEquals(1 to 2, summary.episodesWatched to summary.episodesTotal)
+        assertEquals(series.episodeIds[1], summary.nextEpisode?.id)
+        val entry = library.observeLibrary().first().single()
+        assertEquals(1 to 2, entry.episodesWatched to entry.episodesTotal)
+
+        repository.markEpisodesUnwatched(series.mediaId, specials)
+        repository.markEpisodeWatched(series.episodeIds[1])
+        summary = repository.observeProgressSummary(series.mediaId).first()
+        assertEquals(WatchStatus.COMPLETED, summary.status)
+        assertNull("a special is not suggested next", summary.nextEpisode)
+    }
+
+    @Test
+    fun `marking a whole series leaves its specials alone`() = runBlocking {
+        val (series, _) = seedWithSpecials(total = 2)
+        repository.setStatus(series.mediaId, WatchStatus.COMPLETED)
+        assertEquals(series.episodeIds.toSet(), db.watchEventDao().watchedEpisodeIds(series.mediaId).toSet())
     }
 
     @Test

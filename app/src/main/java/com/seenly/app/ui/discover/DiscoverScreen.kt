@@ -14,11 +14,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -42,6 +42,9 @@ import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.LoadingPosters
+import com.seenly.app.ui.components.PosterMinWidth
+import com.seenly.app.ui.components.NothingLoaded
 import com.seenly.app.ui.components.PillRow
 import com.seenly.app.ui.components.ProviderPosterCard
 import com.seenly.app.ui.components.ProviderTitleSheet
@@ -54,6 +57,7 @@ import com.seenly.app.ui.components.categoryOrder
 import com.seenly.app.ui.recommendations.RecommendationDeck
 import com.seenly.app.ui.recommendations.RecommendationDeckViewModel
 import com.seenly.app.ui.recommendations.RecommendationDetailsSheet
+import com.seenly.app.ui.navigation.OnTabAgain
 import com.seenly.app.ui.seenlyViewModel
 
 @Composable
@@ -65,7 +69,8 @@ fun DiscoverScreen(
     deckViewModel: RecommendationDeckViewModel = seenlyViewModel { RecommendationDeckViewModel(container) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val errorText = appErrorText(state.error)
+    val error = state.error
+    val errorText = appErrorText(error)
 
     LaunchedEffect(state.importedMediaId) {
         val id = state.importedMediaId
@@ -123,8 +128,16 @@ fun DiscoverScreen(
 
     val browsing = !state.isSearch
     val showSeasonal = browsing && state.category == null && state.seasonal.isNotEmpty()
-    // Offline, one message is enough: the page already says so.
-    val showDeck = browsing && !(deck.cards.isEmpty() && deck.error != null)
+    // Offline, one message is enough, and it must not wait below an empty card.
+    val nothingLoaded = error != null && state.results.isEmpty()
+    val showDeck = browsing && !(deck.cards.isEmpty() && (deck.error != null || nothingLoaded))
+
+    // The grid would otherwise stay where the last list was left, past the best results.
+    val grid = rememberLazyGridState()
+    OnTabAgain { grid.animateScrollToItem(0) }
+    LaunchedEffect(state.loading, state.isSearch) {
+        if (state.loading && state.results.isEmpty()) grid.scrollToItem(0)
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -140,13 +153,14 @@ fun DiscoverScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             )
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 104.dp),
+                state = grid,
+                columns = GridCells.Adaptive(minSize = PosterMinWidth),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (errorText != null) {
+                if (errorText != null && state.results.isNotEmpty()) {
                     item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
                         ErrorBanner(
                             message = errorText,
@@ -157,13 +171,20 @@ fun DiscoverScreen(
                 }
                 if (showDeck) {
                     item(key = "deck", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeader(
+                            title = stringResource(R.string.home_recommendations),
+                            actionLabel = stringResource(R.string.view_all).takeIf { deck.cards.isNotEmpty() },
+                            onAction = onOpenRecommendations,
+                            margin = 0.dp,
+                        )
+                    }
+                    item(key = "deck_cards", span = { GridItemSpan(maxLineSpan) }) {
                         RecommendationDeck(
                             state = deck,
                             onLike = deckViewModel::like,
                             onDislike = deckViewModel::dislike,
                             onSeenBefore = deckViewModel::seenBefore,
                             onOpenDetails = deckViewModel::openDetails,
-                            onViewAll = onOpenRecommendations,
                             onRetry = deckViewModel::load,
                             onDismissError = deckViewModel::dismissError,
                         )
@@ -211,7 +232,7 @@ fun DiscoverScreen(
                         title = stringResource(
                             if (state.isSearch) R.string.discover_results else R.string.discover_trending,
                         ),
-                        actionLabel = stringResource(R.string.discover_refresh).takeIf { browsing && !state.loading },
+                        actionLabel = stringResource(R.string.discover_refresh).takeIf { browsing && !state.loading && error == null },
                         onAction = viewModel::refresh,
                         margin = 0.dp,
                     )
@@ -229,7 +250,17 @@ fun DiscoverScreen(
                             )
                         }
                     }
-                    state.loading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
+                    state.loading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LoadingPosters(rows = 3) }
+                    error != null -> item(key = "failed", span = { GridItemSpan(maxLineSpan) }) {
+                        NothingLoaded(
+                            error = error,
+                            onRetry = {
+                                viewModel.refresh()
+                                if (deck.cards.isEmpty()) deckViewModel.load()
+                            },
+                            modifier = Modifier.edgeToEdge(),
+                        )
+                    }
                     else -> item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                         EmptyState(
                             icon = Icons.Rounded.Explore,
@@ -240,7 +271,7 @@ fun DiscoverScreen(
                     }
                 }
                 if (state.loadingMore) {
-                    item(key = "more_loading", span = { GridItemSpan(maxLineSpan) }) { Loading() }
+                    item(key = "more_loading", span = { GridItemSpan(maxLineSpan) }) { LoadingPosters(rows = 1) }
                 } else if (state.hasMore && state.results.isNotEmpty()) {
                     item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
                         QuietButton(onClick = viewModel::loadMore, modifier = Modifier.fillMaxWidth()) {
@@ -297,16 +328,6 @@ fun DiscoverScreen(
             },
         )
     }
-}
-
-@Composable
-private fun Loading() {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) { CircularProgressIndicator() }
 }
 
 /** Takes back the grid's side padding, for rows that scroll to the edge of the screen. */
