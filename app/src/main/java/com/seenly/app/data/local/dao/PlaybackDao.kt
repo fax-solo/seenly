@@ -46,7 +46,8 @@ interface PlaybackDao {
     @Query("DELETE FROM playback WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("DELETE FROM playback WHERE lastAt < :before")
+    /** What was watched long ago in a browser but arrived just now stays as long as the rest. */
+    @Query("DELETE FROM playback WHERE lastAt < :before AND firstAt < :before")
     suspend fun deleteOlderThan(before: Long)
 
     @Query(
@@ -57,7 +58,7 @@ interface PlaybackDao {
         LEFT JOIN media m ON m.id = p.mediaId
         LEFT JOIN episode e ON e.id = p.episodeId
         LEFT JOIN season s ON s.id = e.seasonId
-        ORDER BY p.lastAt DESC LIMIT 100
+        ORDER BY p.state = 'REVIEW' DESC, p.lastAt DESC LIMIT 200
         """,
     )
     fun observe(): Flow<List<PlaybackRow>>

@@ -74,10 +74,11 @@ environment limitations rather than unfinished code.
 
 ## 5. UI
 
-- [x] Navigation shell: Home / Library / Discover / You
-- [x] Home with the next episode and two configurable sections
-- [x] Library: shelves by status, filters, search, sort, manual add
-- [x] Discover: swipeable recommendation deck, merged keyless search/trending with
+- [x] Navigation shell: Now / Shelf / Find / Diary
+- [x] Now: everything ready as tapes, sorting, undo, the week (new look, UI_PLAN.md)
+- [ ] New look for the other pages: see "New look" below
+- [x] Shelf: rows by status, filters, search, sort, manual add
+- [x] Find: swipeable recommendation deck, merged keyless search/trending with
       category chips only
 - [x] Details: seasons, episodes, progress actions, history, review, rating,
       external ratings, completion snackbar
@@ -105,6 +106,8 @@ environment limitations rather than unfinished code.
 - [x] No ads, analytics, or crash reporting
 - [x] Optional account: the password never leaves the phone, and the server is ours (`server/`)
 - [x] Account server online on Cloudflare (2026-12-31)
+- [x] Linked browsers can only hand in finished titles; the server forgets them once a phone has them
+- [ ] The link between browser and phone online, and tried on a real phone
 - [ ] An APK built with the server address, and accounts tried on a real phone
 - [x] No network logging interceptor or raw exception exposure
 - [x] Backup excludes settings, credentials, and caches
@@ -133,8 +136,9 @@ environment limitations rather than unfinished code.
 - [x] Rotten Tomatoes tests: right page, wrong page, audience only, refused
 - [x] DataStore settings persistence tests (including deck dismissals and the
       completion-notification toggle)
-- [x] Account: merge rules, two pretend phones, and the server (21 tests of its own)
-- [x] Title page and offline Discover on the real screens (`TitlePageTest`)
+- [x] Account: merge rules, two pretend phones, and the server (32 tests of its own, 11 for linked browsers)
+- [x] Title page and offline Find on the real screens (`TitlePageTest`)
+- [x] Now, its order, the week and the colours of titles (`NowScreenTest`, `NowListTest`, `TapeTest`)
 - [x] Full suite: 218 tests, 0 failures
 
 ## 8. Verification and delivery
@@ -166,3 +170,22 @@ environment limitations rather than unfinished code.
       WorkManager scheduling
 - [ ] Instrumented Compose UI workflow tests (Robolectric repository/workflow
       coverage used instead)
+
+## 10. New look (UI_PLAN.md)
+
+After each step: all app tests, code check, a build, and a look at it on the localhost phone in dark,
+light, Arabic and large text. Nothing is committed or put online without a yes.
+
+- [x] 1. Base: colours, fonts, tape, bottom bar, logo and icons
+- [x] 2. Now: ready, week, sorting, undo
+- [x] 3. Info pages for series, film and anime, and the list of episodes
+- [x] 3. Tested and built
+- [x] 4. Shelf: standing tapes, list view, filters and sorting
+- [x] 4. Tested and built
+- [x] 5. Find: search with your own titles first, "How long have you got?", suggestion, full screen, trending
+- [x] 5. Tested and built
+- [x] 6. Diary: hours, days as cut tapes, calendar, lists, goals, reviews
+- [x] 6. Tested and built
+- [x] 7. Profile, linking (phone and extension popup), player, tracking, backup, settings, notifications
+- [x] 7. Tested and built
+- [x] 8. Full check: dark, light, Arabic, large text, screen reader, no internet, long names, 200 titles, all tests

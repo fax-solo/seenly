@@ -37,3 +37,32 @@ CREATE TABLE IF NOT EXISTS attempt (
   until INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attempt_until ON attempt(until);
+
+-- A code the phone shows for ten minutes; typing it into the browser extension links the two.
+CREATE TABLE IF NOT EXISTS link_code (
+  code TEXT PRIMARY KEY,        -- scrambled
+  account INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+  until INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS link_code_account ON link_code(account);
+
+-- Linked browsers. Their token can only hand in what was watched, never read or change anything.
+CREATE TABLE IF NOT EXISTS browser (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT NOT NULL UNIQUE,   -- scrambled
+  account INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+  device TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  used INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS browser_account ON browser(account);
+
+-- What browsers handed in, until a phone has it. Then only the id stays, against counting twice.
+CREATE TABLE IF NOT EXISTS watched (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  account INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  body TEXT,                    -- null: a phone has it
+  UNIQUE (account, id)
+);
+CREATE INDEX IF NOT EXISTS watched_waiting ON watched(account, seq) WHERE body IS NOT NULL;

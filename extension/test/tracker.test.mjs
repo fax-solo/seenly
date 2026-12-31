@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { current, emptyState, ignore, label, record, recognise, removeSeen, stopIgnoring } from '../tracker.js';
+import { colors, current, emptyState, finish, ignore, label, record, recognise, removeSeen, stopIgnoring } from '../tracker.js';
 
 const HOUR = 3_600_000;
 const START = Date.parse('2026-05-20T18:00:00Z');
@@ -140,4 +140,21 @@ test('old unfinished videos are dropped, seen ones stay in the list', () => {
 
 test('a page without a usable title is not a video', () => {
   for (const candidates of [[], [{ source: 'document', title: '' }], [null]]) assert.equal(recognise({ host: 'a.com', path: '/', candidates, duration: 7200 }), null);
+});
+
+test('marked by hand, it is seen once and does not count again at the end', () => {
+  fresh();
+  const { video } = play('Dark S1 E3', { to: 0.4, instance: 'one' });
+  state = finish(state, video.key, now, () => 'by hand');
+  assert.deepEqual(seen(), ['Dark · S1 E3']);
+  assert.deepEqual([state.seen[0].id, state.seen[0].minutes, state.seen[0].host], ['by hand', 24, 'witanime.com']);
+  assert.equal(finish(state, video.key, now), state);
+  assert.equal(finish(state, 'not there', now), state);
+  play('Dark S1 E3', { from: 0.4, instance: 'one' });
+  assert.equal(state.seen.length, 1);
+});
+
+test('a title has the colour it has on the phone', () => {
+  assert.deepEqual(colors(' DARK '), colors('dark'));
+  assert.deepEqual(colors('Blue Box').strong, '#7adbd0');
 });

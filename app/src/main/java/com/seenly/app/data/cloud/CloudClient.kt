@@ -15,13 +15,32 @@ internal data class CloudItem(val kind: String, val key: String, val body: Strin
 internal data class CloudSession(val token: String, val name: String, val created: Long)
 
 @Serializable
-internal data class CloudPage(val seq: Long, val more: Boolean = false, val items: List<CloudItem> = emptyList())
+internal data class CloudPage(val seq: Long, val more: Boolean = false, val watched: Boolean = false, val items: List<CloudItem> = emptyList())
 
 @Serializable
-internal data class CloudOverview(val phones: List<Phone> = emptyList()) {
+internal data class CloudOverview(val phones: List<Phone> = emptyList(), val browsers: List<Browser> = emptyList()) {
     @Serializable
     data class Phone(val device: String, val used: Long, val here: Boolean = false)
+
+    @Serializable
+    data class Browser(val id: Long, val device: String, val used: Long)
 }
+
+@Serializable
+internal data class CloudLinkCode(val code: String, val seconds: Long)
+
+/** Finished in a linked browser, and not on any phone yet. */
+@Serializable
+internal data class CloudWatched(
+    val seq: Long,
+    val id: String,
+    val title: String,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val minutes: Int? = null,
+    val anime: Boolean = false,
+    val at: Long,
+)
 
 /** The server said no; [code] says why. */
 internal class CloudRefusal(val status: Int, val code: String) : Exception(code)
@@ -46,6 +65,15 @@ internal class CloudClient(private val url: String, private val http: OkHttpClie
 
     @Serializable
     private class Change(val kind: String, val key: String, val body: String?)
+
+    @Serializable
+    private class Watched(val items: List<CloudWatched>)
+
+    @Serializable
+    private class Kept(val seq: Long)
+
+    @Serializable
+    private class Removed(val id: Long)
 
     @Serializable
     private class Accepted(val seq: Long)
@@ -81,6 +109,19 @@ internal class CloudClient(private val url: String, private val http: OkHttpClie
     fun push(token: String, base: Long, items: List<CloudItem>): Long {
         val body = Upload(base, items.map { Change(it.kind, it.key, it.body) })
         return JSON.decodeFromString<Accepted>(send("items", JSON.encodeToString(body), token)).seq
+    }
+
+    fun linkCode(token: String): CloudLinkCode = JSON.decodeFromString(send("link-code", "{}", token))
+
+    fun removeBrowser(token: String, id: Long) {
+        send("remove-browser", JSON.encodeToString(Removed(id)), token)
+    }
+
+    fun watched(token: String): List<CloudWatched> = JSON.decodeFromString<Watched>(send("watched", null, token)).items
+
+    /** Everything up to [seq] is stored here, so the server can forget it. */
+    fun watchedKept(token: String, seq: Long) {
+        send("watched-kept", JSON.encodeToString(Kept(seq)), token)
     }
 
     private fun post(path: String, body: Credentials): CloudSession =

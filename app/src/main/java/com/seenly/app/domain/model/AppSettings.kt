@@ -16,6 +16,10 @@ data class AppSettings(
     val deckDismissedCandidates: Set<String> = emptySet(),
     /** Episodes as numbered squares instead of a list with names. */
     val episodeSquares: Boolean = false,
+    /** The Shelf as a list instead of standing tapes; null until it was chosen. */
+    val shelfAsList: Boolean? = null,
+    /** What was searched for in Find, newest first. */
+    val recentSearches: List<String> = emptyList(),
 )
 
 data class NotificationSettings(

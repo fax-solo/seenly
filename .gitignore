@@ -15,6 +15,9 @@ local.properties
 *.keystore
 signing.properties
 tmdb.txt
+
+# The address of the account server: { "url": "https://..." }
+/extension/server.json
 .dev.vars
 .wrangler/
 

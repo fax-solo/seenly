@@ -98,6 +98,15 @@ function tidy(videos, now) {
   return Object.fromEntries(Object.entries(videos).filter(([, video]) => now - video.lastAt < KEEP_UNFINISHED));
 }
 
+/** The user says it is seen, however much was really played. */
+export function finish(state, key, at, newId = () => crypto.randomUUID()) {
+  const video = state.videos[key];
+  if (!video || video.finishedAt) return state;
+  const { title, season, episode, film, host, duration } = video;
+  const entry = { id: newId(), key, title, season, episode, film, host, minutes: Math.round(duration / MINUTE), at };
+  return { ...state, videos: { ...state.videos, [key]: { ...video, finishedAt: at } }, seen: [...state.seen, entry].slice(-KEEP_SEEN) };
+}
+
 /** Takes a wrong entry back. The video does not count again until it is played anew. */
 export const removeSeen = (state, id) => ({ ...state, seen: state.seen.filter((item) => item.id !== id) });
 
@@ -122,3 +131,14 @@ export function current(state, now) {
 
 export const label = ({ title, season, episode }) =>
   [title, [season !== null && `S${season}`, episode !== null && `E${episode}`].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+
+const TAPES = [['#ff7468', '#ffc9c4'], ['#ff9a3c', '#ffdbb8'], ['#ffc931', '#ffedb5'], ['#c4e04a', '#e9f4b8'], ['#4fcb8a', '#bfefd5'],
+  ['#7adbd0', '#ccf3ee'], ['#6fb7ff', '#cbe5ff'], ['#b9a2ff', '#e2d9ff'], ['#ff8fb8', '#ffd3e3']];
+/** The colour the phone gives a title without artwork: the same name has the same colour in both. */
+export function colors(title) {
+  const name = title.trim().toLowerCase();
+  let hash = 0;
+  for (let at = 0; at < name.length; at++) hash = (Math.imul(hash, 31) + name.charCodeAt(at)) | 0;
+  const [strong, pale] = TAPES[((hash % TAPES.length) + TAPES.length) % TAPES.length];
+  return { strong, pale };
+}

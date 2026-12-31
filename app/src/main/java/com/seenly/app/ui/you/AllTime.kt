@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.seenly.app.R
-import com.seenly.app.domain.model.GoalProgress
 import com.seenly.app.domain.statistics.MonthlyViewing
 import com.seenly.app.domain.statistics.NameCount
 import com.seenly.app.domain.statistics.StatisticsSnapshot
@@ -37,9 +36,6 @@ import com.seenly.app.ui.components.categoryLabel
 import com.seenly.app.ui.formatHoursShort
 import com.seenly.app.ui.formatNumber
 import com.seenly.app.ui.formatRating
-import com.seenly.app.ui.goals.goalMetricLabel
-import com.seenly.app.ui.goals.goalTypeLabel
-import com.seenly.app.ui.theme.Coral
 import java.time.Month
 import java.time.format.TextStyle
 import kotlinx.coroutines.flow.map
@@ -48,7 +44,6 @@ import kotlinx.coroutines.flow.map
 @Composable
 fun AllTime(snapshot: StatisticsSnapshot) {
     Column(
-        modifier = Modifier.padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val figures = listOf(
@@ -112,7 +107,6 @@ fun YearBars(months: List<MonthlyViewing>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
             .height(170.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -143,7 +137,7 @@ fun YearBars(months: List<MonthlyViewing>) {
                             // The number above the tallest bar needs room as well.
                             .height((112f * month.knownMinutes / most).coerceAtLeast(2f).dp)
                             .background(
-                                if (month.knownMinutes > 0) Coral else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                if (month.knownMinutes > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
                             ),
                     )
@@ -176,7 +170,6 @@ private fun ChartLabel(text: String, color: Color) {
 fun GenreBars(genres: List<NameCount>) {
     val most = genres.maxOf { it.count }.coerceAtLeast(1)
     Column(
-        modifier = Modifier.padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         genres.forEach { genre ->
@@ -192,28 +185,5 @@ fun GenreBars(genres: List<NameCount>) {
                 ProgressLine(genre.count.toFloat() / most)
             }
         }
-    }
-}
-
-@Composable
-fun GoalLine(progress: GoalProgress) {
-    Column(
-        Modifier
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) {},
-    ) {
-        Row(Modifier.padding(bottom = 6.dp)) {
-            Text(
-                text = "${goalTypeLabel(progress.goal.type)} · ${goalMetricLabel(progress.goal.metric)}",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.progress_of, progress.current, progress.goal.target),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        ProgressLine(progress.fraction)
     }
 }

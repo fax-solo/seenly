@@ -51,6 +51,7 @@ import com.seenly.app.domain.model.TrackedState
 import com.seenly.app.domain.model.TrackedVideo
 import com.seenly.app.ui.components.placeLabel
 import com.seenly.app.ui.seenlyViewModel
+import com.seenly.app.ui.tapes.tapeColors
 
 private const val CONTROLS_APPEAR_MS = 500L
 
@@ -77,7 +78,8 @@ fun PlayerScreen(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Video(viewModel, state.playing) { controls = it }
+        val name = tracked?.mediaTitle ?: state.title?.title.orEmpty()
+        Video(viewModel, state.playing, tapeColors(name).strong.toArgb()) { controls = it }
         if (controls || state.problem != null) TopLine(state, tracked, onBack)
         state.problem?.takeIf { it != PlayerProblem.NO_SOUND }?.let {
             Text(
@@ -92,8 +94,7 @@ fun PlayerScreen(
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Video(viewModel: PlayerViewModel, playing: Boolean, onControls: (Boolean) -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary.toArgb()
+private fun Video(viewModel: PlayerViewModel, playing: Boolean, color: Int, onControls: (Boolean) -> Unit) {
     AndroidView(
         factory = { context ->
             PlayerView(context).apply {
@@ -106,13 +107,13 @@ private fun Video(viewModel: PlayerViewModel, playing: Boolean, onControls: (Boo
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 controllerShowTimeoutMs = 3_500
                 setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { onControls(it == View.VISIBLE) })
-                findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.run {
-                    setPlayedColor(accent)
-                    setScrubberColor(accent)
-                }
             }
         },
         update = {
+            it.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.run {
+                setPlayedColor(color)
+                setScrubberColor(color)
+            }
             if (it.keepScreenOn != playing) {
                 it.keepScreenOn = playing
                 // Playback often starts while the controls still appear. PlayerView then forgets to let them fade.
@@ -131,7 +132,7 @@ private fun TopLine(state: PlayerState, tracked: TrackedVideo?, onBack: () -> Un
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
             .safeDrawingPadding()
-            .padding(end = 20.dp, bottom = 24.dp),
+            .padding(end = 16.dp, bottom = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -140,7 +141,7 @@ private fun TopLine(state: PlayerState, tracked: TrackedVideo?, onBack: () -> Un
         Column(Modifier.padding(start = 4.dp)) {
             Text(
                 text = tracked?.mediaTitle ?: state.title?.title.orEmpty(),
-                style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val place = placeLabel(tracked?.season ?: state.title?.season, tracked?.episode ?: state.title?.episode)
             val progress = when {
@@ -152,7 +153,7 @@ private fun TopLine(state: PlayerState, tracked: TrackedVideo?, onBack: () -> Un
             }
             Text(
                 text = listOfNotNull(place, progress).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f),
             )
         }
     }

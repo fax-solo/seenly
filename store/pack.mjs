@@ -1,13 +1,13 @@
 // Makes the two packages for the stores, in dist/. Nothing to install:  node store/pack.mjs
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const from = (file) => readFileSync(join(root, 'extension', file));
-const FILES = ['background.js', 'content.js', 'parse.js', 'tracker.js', 'popup.html', 'popup.css', 'popup.js',
-  'readex-pro.ttf', 'readex-pro-OFL.txt', 'icons/16.png', 'icons/48.png', 'icons/128.png'];
+const FILES = ['background.js', 'content.js', 'link.js', 'parse.js', 'tracker.js', 'popup.html', 'popup.css', 'popup.js',
+  'changa.ttf', 'changa_OFL.txt', 'icons/16.png', 'icons/48.png', 'icons/128.png'];
 
 /** One manifest serves both while developing; each store gets only what its browser knows. */
 function manifests() {
@@ -44,6 +44,10 @@ function zip(entries) {
   end.writeUInt32LE(at, 16);
   return Buffer.concat([...parts, list, end]);
 }
+
+// Where accounts live. Not in the public code; without it the packages cannot link to a phone.
+if (existsSync(join(root, 'extension', 'server.json'))) FILES.push('server.json');
+else console.log('extension/server.json is missing: these packages cannot link to a phone.');
 
 mkdirSync(join(root, 'dist'), { recursive: true });
 for (const [store, manifest] of Object.entries(manifests())) {

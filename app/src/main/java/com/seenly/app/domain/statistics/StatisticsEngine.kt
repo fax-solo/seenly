@@ -19,6 +19,9 @@ data class CompletedViewing(
     val minutes: Int?,
 )
 
+/** One title on one day; [minutes] is 0 when its length is not known, [episodes] is 0 for a film. */
+data class DayTitle(val mediaId: Long, val title: String, val minutes: Int, val episodes: Int)
+
 data class StatisticsInput(
     val library: List<LibraryEntry> = emptyList(),
     val viewings: List<CompletedViewing> = emptyList(),
@@ -79,6 +82,8 @@ data class StatisticsSnapshot(
     val dailyActivity: Map<LocalDate, Int> = emptyMap(),
     /** Known minutes per day and category; days of unknown length only appear in [dailyActivity]. */
     val dailyMinutes: Map<LocalDate, Map<MediaCategory, Int>> = emptyMap(),
+    /** What was watched on each day, by title. */
+    val dailyTitles: Map<LocalDate, List<DayTitle>> = emptyMap(),
     val genreDistribution: List<NameCount> = emptyList(),
     val categoryDistribution: List<CategoryCount> = emptyList(),
     val averageRating: Double? = null,
@@ -171,6 +176,14 @@ object StatisticsEngine {
         val dailyMinutes = knownRuntimeViewings.groupBy { it.localDate }.mapValues { (_, dayViewings) ->
             dayViewings.groupBy { it.mediaType.category }
                 .mapValues { (_, sameKind) -> sameKind.sumOf { it.minutes ?: 0 } }
+        }
+
+        val names = library.associate { it.media.id to it.media.title }
+        val dailyTitles = viewings.groupBy { it.localDate }.mapValues { (_, dayViewings) ->
+            dayViewings.groupBy { it.mediaId }.mapNotNull { (id, same) ->
+                val title = names[id] ?: return@mapNotNull null
+                DayTitle(id, title, same.sumOf { (it.minutes ?: 0).coerceAtLeast(0) }, same.count { it.episodeId != null })
+            }
         }
 
         val monthly = viewings.groupBy { YearMonth.from(it.localDate) }
@@ -271,6 +284,7 @@ object StatisticsEngine {
             yearly = yearly,
             dailyActivity = daily,
             dailyMinutes = dailyMinutes,
+            dailyTitles = dailyTitles,
             genreDistribution = genreDistribution,
             categoryDistribution = categoryDistribution,
             averageRating = averageRating,

@@ -151,6 +151,10 @@ class TrackingViewModel(container: AppContainer) : ViewModel() {
     fun notATitle() {
         val video = _question.value?.video ?: return
         close()
+        ignore(video)
+    }
+
+    fun ignore(video: TrackedVideo) {
         viewModelScope.launch { tracking.ignore(video.id) }
     }
 }

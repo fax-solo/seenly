@@ -6,9 +6,9 @@ import com.seenly.app.AppContainer
 import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
 import com.seenly.app.domain.providers.ProviderMedia
+import com.seenly.app.domain.providers.ProviderMediaDetails
 import com.seenly.app.domain.recommendation.TasteLink
 import com.seenly.app.domain.recommendation.tasteLink
-import com.seenly.app.domain.providers.ProviderMediaDetails
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +29,10 @@ data class RecommendationDeckUiState(
     val addedAsSeen: Boolean = false,
     /** What each card shares with a title in the library. */
     val links: Map<String, TasteLink> = emptyMap(),
+    /** Put off with "Another one", the last one at the end. */
+    val skipped: List<String> = emptyList(),
+    /** Never to be suggested again. */
+    val dismissed: Set<String> = emptySet(),
     /** Provider details opened from the artwork or title of a deck card. */
     val selectedCard: ProviderMedia? = null,
     val selectedDetails: ProviderMediaDetails? = null,
@@ -76,13 +80,18 @@ class RecommendationDeckViewModel(private val container: AppContainer) : ViewMod
                     val links = cards.mapNotNull { card ->
                         tasteLink(card.genres, library)?.let { card.deckKey to it }
                     }.toMap()
-                    _state.update { it.copy(loading = false, cards = cards, links = links) }
+                    _state.update { it.copy(loading = false, cards = cards, links = links, dismissed = dismissed) }
                 }
                 is Outcome.Failure -> _state.update {
                     it.copy(loading = false, error = result.error)
                 }
             }
         }
+    }
+
+    /** Another one, please; this one may come back later. */
+    fun skip(card: ProviderMedia) {
+        _state.update { it.copy(skipped = it.skipped - card.deckKey + card.deckKey) }
     }
 
     fun like(card: ProviderMedia) = add(card, alreadySeen = false)
@@ -185,7 +194,7 @@ class RecommendationDeckViewModel(private val container: AppContainer) : ViewMod
     fun dislike(card: ProviderMedia) {
         if (_state.value.busy) return
         _state.update {
-            it.copy(cards = it.cards.filterNot { candidate -> candidate.deckKey == card.deckKey })
+            it.copy(cards = it.cards.filterNot { candidate -> candidate.deckKey == card.deckKey }, dismissed = it.dismissed + card.deckKey)
         }
         viewModelScope.launch {
             dismissalMutex.withLock {

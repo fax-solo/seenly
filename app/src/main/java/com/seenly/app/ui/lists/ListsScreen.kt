@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
@@ -60,6 +59,8 @@ import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.RoundButton
 import com.seenly.app.ui.components.mediaListName
 import com.seenly.app.ui.seenlyViewModel
+import com.seenly.app.ui.tapes.tapeColors
+import com.seenly.app.ui.theme.Ink
 
 @Composable
 fun ListsScreen(
@@ -101,8 +102,8 @@ fun ListsScreen(
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(state.lists, key = { it.id }) { list ->
                     ListCard(
@@ -181,21 +182,24 @@ private fun ListCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val colors = tapeColors(mediaListName(list))
     var menu by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
+        color = colors.pale,
+        contentColor = Ink,
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = MaterialTheme.shapes.small,
+                color = colors.strong,
+                contentColor = Ink,
                 modifier = Modifier.size(44.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -220,13 +224,13 @@ private fun ListCard(
                 Text(
                     text = pluralStringResource(R.plurals.titles_count, list.itemCount, list.itemCount),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Ink,
                 )
                 list.description?.let { description ->
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

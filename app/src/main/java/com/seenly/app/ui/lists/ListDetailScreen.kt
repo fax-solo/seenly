@@ -103,7 +103,7 @@ fun ListDetailScreen(
                 text = state.list?.description.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
         if (state.isPlanList) {
@@ -111,7 +111,7 @@ fun ListDetailScreen(
                 text = stringResource(R.string.list_plan_to_watch_info),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
 
@@ -137,7 +137,7 @@ fun ListDetailScreen(
             )
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(state.items, key = { it.media.id }) { entry ->
@@ -188,7 +188,7 @@ private fun BulkCompleteSection(
     onRequest: () -> Unit,
     onDismissResult: () -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         if (itemCount > 0) {
             QuietButton(onClick = onRequest, enabled = !completing) {
                 if (completing) {

@@ -34,6 +34,9 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
+/** The middle tape of the logo, dark enough for a white picture on it. */
+private const val TAPE_BLUE = 0xFF2F6FB5.toInt()
+
 /**
  * Local-only notifications scheduled with WorkManager. No push service, no
  * account and no network is needed to render reminders. Android may delay exact
@@ -276,6 +279,7 @@ object NotificationScheduler {
         )
         return NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(TAPE_BLUE)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

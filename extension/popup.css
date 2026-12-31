@@ -1,23 +1,30 @@
-@font-face { font-family: "Readex Pro"; src: url("readex-pro.ttf") format("truetype"); font-weight: 160 700; }
-:root { color-scheme: dark; }
-body { width: 320px; margin: 0; padding: 18px; background: #151216; color: #f7f1f6; font: 14px/1.5 "Readex Pro", "Segoe UI", system-ui, sans-serif; display: grid; gap: 14px; }
+@font-face { font-family: "Changa"; src: url("changa.ttf") format("truetype"); font-weight: 200 800; }
+:root { color-scheme: dark; --ink: #101114; --box: #212329; --quiet: #a9aeb8; --title: 700 18px/1.3 "Changa", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { width: 360px; margin: 0; padding: 14px; background: var(--ink); color: #fff; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; display: grid; gap: 16px; }
 [hidden] { display: none !important; }
-header { display: flex; align-items: center; gap: 10px; font-size: 17px; }
-header b { font-weight: 600; }
-button { min-height: 36px; background: #322a36; color: inherit; border: 0; border-radius: 99px; padding: 6px 15px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
-button:hover { background: #40354a; }
-button.primary { margin: 12px 0 0; background: #ff6a4d; color: #2b0a03; }
-button.primary:hover { filter: brightness(1.07); }
-:focus-visible { outline: 2px solid #ff8a72; outline-offset: 2px; }
-section, #access { background: #231d26; border-radius: 16px; padding: 16px; }
-p { margin: 0; overflow-wrap: anywhere; } .muted { color: #bbaebd; font-size: 13px; }
-.meter { height: 8px; border-radius: 99px; background: #40354a; margin: 11px 0 7px; overflow: hidden; } .meter i { display: block; height: 100%; background: #ff6a4d; border-radius: 99px; }
-label { display: flex; gap: 11px; align-items: center; min-height: 32px; cursor: pointer; overflow-wrap: anywhere; } input { width: 19px; height: 19px; accent-color: #ff6a4d; margin: 0; flex: none; }
-button.quiet { background: none; min-height: 32px; padding: 4px 0; margin-inline-end: 16px; color: #ff8a72; } button.quiet:hover { text-decoration: underline; }
-h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
-.name { font-weight: 600; overflow-wrap: anywhere; }
-ul { list-style: none; margin: 0; padding: 0; } #seen { max-height: 230px; overflow-y: auto; }
-li + li { border-top: 1px solid #322a36; }
-summary { cursor: pointer; padding: 8px 0; } li summary { list-style: none; } summary span { display: block; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; } .row button { flex: none; margin: 0; }
-li summary { position: relative; padding-inline-end: 26px; } li summary::after { content: "⋯"; position: absolute; inset-inline-end: 4px; top: 8px; color: #bbaebd; }
+p, h2 { margin: 0; overflow-wrap: anywhere; } h2 { font: 700 23px/1.25 "Changa", system-ui, sans-serif; }
+.quiet { color: var(--quiet); font-size: 13px; } .small { font-size: 13px; } .name { font-weight: 600; }
+header { display: flex; align-items: center; gap: 10px; } header b { flex: 1; font: 700 24px/1.2 "Changa", system-ui, sans-serif; }
+label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+input[type="checkbox"] { width: 24px; height: 24px; margin: 0; flex: none; accent-color: #fff; }
+:focus-visible { outline: 3px solid #6fb7ff; outline-offset: 2px; }
+button { min-height: 46px; padding: 6px 14px; border: 0; border-radius: 6px; background: #fff; color: var(--ink); font: var(--title); cursor: pointer; }
+button:hover { filter: brightness(.9); } button:disabled { opacity: .5; cursor: default; }
+button.dark { background: var(--box); color: #fff; } button.dark:hover { filter: brightness(1.25); }
+button.text { min-height: 32px; padding: 0; background: none; color: inherit; font: 600 14px/1.45 "Segoe UI", system-ui, sans-serif; text-decoration: underline; }
+.card { background: var(--box); border-radius: 8px; padding: 10px 14px; } .card button:not(.text) { width: 100%; margin-top: 10px; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .line > :last-child { flex: none; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+/* A tape has the colour of its title; it fills as far as you are. */
+.tape { color: var(--ink); background: linear-gradient(var(--strong) 0 0) 0 / var(--share, 100%) 100% no-repeat var(--pale); border-radius: 8px; padding: 10px 14px; }
+#now .tape b { display: block; font: 700 27px/1.15 "Changa", system-ui, sans-serif; overflow-wrap: anywhere; } #now .tape span { display: block; font-weight: 600; }
+.yellow { background: #ffc931; color: var(--ink); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; }
+form { display: grid; gap: 6px; } .yellow button { background: var(--ink); color: #ffc931; font-size: 21px; min-height: 52px; } .yellow button:hover { filter: brightness(1.4); }
+input[type="text"] { width: 100%; min-height: 56px; padding: 4px 14px; background: #ffedb5; color: var(--ink); border: 3px solid var(--ink); border-radius: 6px; font: 700 28px/1.2 "Changa", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+input::placeholder { color: #7a6a35; } .problem { font-weight: 600; background: #ffc9c4; border-radius: 6px; padding: 8px 10px; }
+ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; } #seen { max-height: 250px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #737884 transparent; } #more { width: 100%; margin-top: 6px; }
+summary { cursor: pointer; min-height: 32px; font-weight: 600; } li summary { list-style: none; min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+li summary::-webkit-details-marker { display: none; } li summary b { font: var(--title); overflow-wrap: anywhere; } li summary span { flex: none; font-size: 13px; font-weight: 600; }
+li .about { background: var(--box); border-radius: 0 0 8px 8px; padding: 8px 14px; } li .about button { margin-inline-end: 18px; } li details[open] .tape { border-radius: 8px 8px 0 0; }
+#ignored li { background: var(--box); border-radius: 8px; padding: 8px 14px; }

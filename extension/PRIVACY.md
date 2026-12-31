@@ -1,8 +1,9 @@
 # Seenly browser extension: privacy
 
-Last changed: 31 December 2026. For extension version 0.3.0.
+Last changed: 31 December 2026. For extension version 0.4.0.
 
-**Everything the extension notes stays in your browser. Nothing is sent to us or to anyone else.**
+**Everything the extension notes stays in your browser, unless you link it to the Seenly phone app
+yourself. Without that link, nothing is sent to us or to anyone else.**
 
 ## What it looks at
 
@@ -19,7 +20,7 @@ In the browser's own storage, on your device:
 - episodes and films you have seen: title, season, episode, length, site and time (the latest 5,000)
 - the parts played of each episode and film, finished or not. These are cleared once you have not played it
   for 60 days, the next time you watch something else
-- names you marked as "Not a series or film", sites you switched off, and whether tracking is on
+- names you chose to ignore, sites you switched off, and whether tracking is on
 
 While the browser is open, it also holds the address and title of the page an episode or film is playing on.
 The browser forgets these when it closes.
@@ -29,17 +30,38 @@ does not work in private windows.
 
 Your browser does not encrypt this storage itself: someone who can use your computer account can read it.
 
+## If you link it to your phone
+
+Linking is off until you type a code from the Seenly app into the extension. Firefox also asks for your
+permission. From then on, the extension sends this to your Seenly account:
+
+- the title, season, episode, length and time of each episode or film you finish, and of those already in
+  your Seen list
+- whether it was on an anime site (yes or no), to tell apart titles with the same name
+- once, the name of your browser and system, such as "Firefox (Windows)", so you can recognise it on the phone
+
+It does not send the site, its address, what you did not finish, or anything from sites you switched off.
+
+The connection is encrypted. The Seenly server runs at Cloudflare. It keeps a title only until your phone has
+collected it, and then only a random number, so that nothing counts twice. After that the title is part of
+your library, like everything else in your account. Whoever runs the server can technically read what is
+stored there.
+
+The extension cannot read your library or change your account. To stop, choose "Unlink" in the extension, or
+on the Account page of the phone app. What your phone has collected stays in your library. Deleting your
+account deletes everything on the server.
+
 ## What it does not do
 
-- It has no server, account, advertising or statistics, and makes no connections.
-- It does not sell or share data. No person but you can see it.
+- It has no advertising or statistics, and makes no connections of its own unless you link it.
+- It does not sell data or pass it on.
 - It does not read passwords, messages, forms or payments.
 
 ## Your choices
 
 - "Remove" takes one entry off the list. The parts played stay for the 60 days above, so that it does not
   come back by itself.
-- "Not a series or film" deletes everything under that name and keeps only the name, to leave it out later.
+- "Ignore it" deletes everything under that name and keeps only the name, to leave it out later.
 - Tracking can be switched off for one site or completely.
 - Removing the extension deletes everything it kept.
 
@@ -51,7 +73,7 @@ including the Limited Use requirements.
 
 ## Changes and questions
 
-If a later version sends anything, for example to link the extension with the Seenly phone app, this
-page will say so first and the extension will ask you before it starts.
+Up to version 0.3.0 the extension could not send anything. If a later version sends more than is written
+here, this page will say so first and the extension will ask you before it starts.
 
 Questions: [open an issue on GitHub](https://github.com/fax-solo/seenly/issues).

@@ -1,6 +1,7 @@
 package com.seenly.app.data.cloud
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -40,6 +41,13 @@ class PretendServer : Interceptor {
     /** Runs once, just before the next upload arrives. */
     var beforeUpload: (() -> Unit)? = null
 
+    /** What a linked browser handed in: seq, id, title and episode. */
+    val watched = mutableListOf<Triple<Long, String, Int>>()
+    val browsers = mutableListOf<Long>()
+
+    /** The connection breaks before the server hears that the phone kept something. */
+    var loseNextKept = false
+
     fun bodies(kind: String): List<String> = items.values.filter { it.kind == kind }.mapNotNull { it.body }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -74,11 +82,30 @@ class PretendServer : Interceptor {
         }
         if (token !in tokens) return no(401, "signed_out")
         return when {
+            path == "link-code" -> 200 to buildJsonObject { put("code", "ABCD2345"); put("seconds", 600) }
+            path == "account" -> 200 to buildJsonObject {
+                put("browsers", buildJsonArray { browsers.forEach { add(buildJsonObject { put("id", it); put("device", "Firefox (Windows)"); put("used", 5) }) } })
+            }
+            path == "remove-browser" -> { browsers -= body!!.getValue("id").jsonPrimitive.long; 200 to JsonObject(emptyMap()) }
+            path == "watched" -> 200 to buildJsonObject {
+                put("items", buildJsonArray {
+                    watched.take(2).forEach { (seq, title, episode) ->
+                        add(buildJsonObject { put("seq", seq); put("id", "w-$seq"); put("title", title); put("season", JsonNull); put("episode", episode); put("minutes", 24); put("anime", true); put("at", 1000 + seq) })
+                    }
+                })
+            }
+            path == "watched-kept" -> {
+                if (loseNextKept) { loseNextKept = false; throw IOException("connection lost") }
+                val upTo = body!!.getValue("seq").jsonPrimitive.long
+                watched.removeAll { it.first <= upTo }
+                200 to JsonObject(emptyMap())
+            }
             path == "sign-out" -> { if (text("everywhere") == "true") tokens.clear() else tokens -= token!!; 200 to JsonObject(emptyMap()) }
             path != "items" -> no(404, "not_found")
             body == null -> 200 to buildJsonObject {
                 put("seq", seq)
                 put("more", false)
+                if (watched.isNotEmpty()) put("watched", true)
                 put("items", buildJsonArray {
                     items.values.filter { it.seq > since!! }.sortedBy { it.seq }.forEach { add(buildJsonObject { put("kind", it.kind); put("key", it.key); put("body", it.body) }) }
                 })

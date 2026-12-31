@@ -11,6 +11,7 @@ import com.seenly.app.core.common.Outcome
 import com.seenly.app.core.database.SeenlyDatabase
 import com.seenly.app.data.repository.CatalogRepositoryImpl
 import com.seenly.app.data.repository.WatchRepositoryImpl
+import com.seenly.app.domain.model.BrowserWatch
 import com.seenly.app.domain.model.EventType
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
@@ -88,6 +89,92 @@ class TrackingRepositoryTest {
     private suspend fun videos(): List<TrackedVideo> = tracking.observeVideos().first()
     private suspend fun events() = db.watchEventDao().getAll()
     private suspend fun titles() = db.mediaDao().getAll().map { it.title }
+
+    // ---- Linked browsers ----
+
+    private var handed = 0
+    private fun inBrowser(
+        title: String, episode: Int?, season: Int? = null, minutes: Int? = 25, anime: Boolean = false,
+        at: Long = clock.nowMillis(), id: String = "watch-${handed++}",
+    ) = BrowserWatch(id, title, season, episode, minutes, anime, at)
+
+    @Test
+    fun `an episode finished in a linked browser is seen at that time, once`() = runBlocking {
+        val series = db.seedSeries("Dark")
+        val yesterday = clock.nowMillis() - 24 * 3_600_000L
+        val first = inBrowser("Dark", 1, season = 1, at = yesterday)
+        tracking.takeIn(listOf(first))
+        tracking.retryPending()
+        val event = events().single()
+        assertEquals(series.episodeIds[0] to yesterday, event.episodeId to event.completedAt)
+        assertEquals(TrackedVideo.LINKED_BROWSER to true, videos().single().let { it.app to it.finished })
+        assertEquals(WatchStatus.WATCHING.name, db.progressDao().get(series.mediaId)!!.status)
+
+        tracking.takeIn(listOf(first)) // Handed in twice: the connection broke before the answer.
+        tracking.takeIn(listOf(inBrowser("Dark", 1, season = 1, at = yesterday + 3_600_000)))
+        tracking.retryPending()
+        assertEquals("the same evening is one viewing", 1, events().size)
+
+        tracking.takeIn(listOf(inBrowser("Dark", 1, season = 1, at = yesterday + 72 * 3_600_000L)))
+        assertEquals("days later it is a rewatch", listOf(EventType.FIRST_WATCH.name, EventType.REWATCH.name), events().map { it.eventType })
+    }
+
+    @Test
+    fun `what a browser finished waits for a connection, and one lookup serves the whole series`() = runBlocking {
+        catalog.add(anime("Tougen Anki", "ta", 12))
+        catalog.online = false
+        tracking.takeIn((1..5).map { inBrowser("Tougen Anki", it, anime = true, at = clock.nowMillis() - 100_000 + it) })
+        tracking.retryPending()
+        assertEquals(5, videos().count { it.state == TrackedState.PENDING })
+        catalog.online = true
+        catalog.searches = 0
+        tracking.retryPending(names = 1)
+        assertEquals(listOf("Tougen Anki"), titles())
+        assertEquals(5, events().size)
+        assertEquals("AniList and Cinemeta once each", 2, catalog.searches)
+    }
+
+    @Test
+    fun `an anime site settles which of two titles with one name it was`() = runBlocking {
+        catalog.add(anime("One Piece", "op", 100))
+        catalog.add(show("One Piece", "live", runtime = 24))
+        tracking.takeIn(listOf(inBrowser("One Piece", 3, minutes = 24, anime = true)))
+        tracking.retryPending()
+        assertEquals(MediaType.ANIME_SERIES.name, db.mediaDao().getAll().single().type)
+        assertEquals(1, events().size)
+    }
+
+    @Test
+    fun `an unknown name from a browser is asked about, however long ago it was, and then counted`() = runBlocking {
+        val series = db.seedSeries("Harbour Lights")
+        val longAgo = clock.nowMillis() - 200L * 24 * 3_600_000
+        tracking.takeIn(listOf(inBrowser("hl fansub", 2, at = longAgo), inBrowser("Left out", 1)))
+        tracking.retryPending()
+        tracking.removeOld()
+        val asked = videos().first { it.detectedTitle == "hl fansub" }
+        assertEquals(TrackedState.REVIEW, asked.state)
+        assertTrue(tracking.answer(asked.id, TitleChoice.InLibrary(series.mediaId), null, 2) is Outcome.Success)
+        assertEquals(series.episodeIds[1] to longAgo, events().single().let { it.episodeId to it.completedAt })
+
+        tracking.ignore(videos().first { it.detectedTitle == "Left out" }.id)
+        tracking.takeIn(listOf(inBrowser("Left out", 2)))
+        assertEquals(listOf("hl fansub"), videos().map { it.detectedTitle })
+    }
+
+    @Test
+    fun `an episode ticked on the phone and finished in the browser counts once`() = runBlocking {
+        val series = db.seedSeries("Dark")
+        watch.markEpisodesWatched(series.mediaId, series.episodeIds.take(1))
+        tracking.takeIn(listOf(inBrowser("Dark", 1, season = 1)))
+        tracking.retryPending()
+        assertEquals(1, events().size)
+        // Half played here, the rest in the browser.
+        play("Dark S1 E2", to = 0.5)
+        tracking.takeIn(listOf(inBrowser("Dark", 2, season = 1)))
+        assertEquals(2, events().size)
+        play("Dark S1 E2", from = 0.5)
+        assertEquals(2, events().size)
+    }
 
     @Test
     fun `an episode counts once 80 percent was played, over several sittings`() = runBlocking {

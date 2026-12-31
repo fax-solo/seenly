@@ -1,8 +1,8 @@
 package com.seenly.app.ui.details
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -34,11 +32,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,28 +50,11 @@ import androidx.compose.ui.unit.dp
 import com.seenly.app.R
 import com.seenly.app.domain.model.Episode
 import com.seenly.app.domain.model.Season
-import com.seenly.app.ui.components.ChoicePill
-import com.seenly.app.ui.components.PillRow
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.formatNumber
-import com.seenly.app.ui.theme.Coral
-import com.seenly.app.ui.theme.OnCoral
+import com.seenly.app.ui.tapes.LocalTape
+import com.seenly.app.ui.theme.Ink
 import java.time.LocalDate
-
-/** Seasons in a row, the open one filled. */
-@Composable
-internal fun SeasonTabs(seasons: List<Season>, selectedId: Long?, onSelect: (Long) -> Unit) {
-    val list = rememberLazyListState()
-    val selectedIndex = seasons.indexOfFirst { it.id == selectedId }
-    LaunchedEffect(selectedIndex) {
-        if (selectedIndex > 1) list.scrollToItem(selectedIndex - 1)
-    }
-    PillRow(state = list) {
-        items(seasons, key = { it.id }) { season ->
-            ChoicePill(label = seasonLabel(season), selected = season.id == selectedId, onClick = { onSelect(season.id) }, role = Role.Tab)
-        }
-    }
-}
 
 /** One row of the grid. The rows are separate list items, so a season of 1,000 episodes still scrolls well. */
 @Composable
@@ -88,8 +69,8 @@ internal fun EpisodeCells(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         episodes.forEach { episode ->
             EpisodeCell(
@@ -114,31 +95,27 @@ private fun EpisodeCell(
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val corner by animateDpAsState(if (episode.watched) 29.dp else 14.dp, label = "corner")
+    val tape = LocalTape.current
+    // Seen, next, out, and not out yet.
     val fill by animateColorAsState(
         when {
-            episode.watched -> Coral
-            isNext -> scheme.onBackground
-            aired -> scheme.surfaceContainerHigh
-            else -> scheme.surfaceContainerLow
+            episode.watched -> Ink
+            isNext -> Color.White
+            aired -> tape.pale
+            else -> Color.Transparent
         },
         label = "fill",
     )
-    val ink = when {
-        episode.watched -> OnCoral
-        isNext -> scheme.background
-        aired -> scheme.onBackground
-        else -> scheme.onSurfaceVariant
-    }
+    val ink = if (episode.watched) tape.strong else Ink
     val name = episodeName(episode)
     val state = stringResource(if (episode.watched) R.string.seen_done else R.string.episode_state_unseen)
-    val shape = RoundedCornerShape(corner)
+    val shape = MaterialTheme.shapes.small
     Box(
         modifier = modifier
             .heightIn(min = 58.dp)
             .clip(shape)
             .background(fill)
+            .then(if (aired || episode.watched) Modifier else Modifier.border(2.dp, Ink.copy(alpha = 0.5f), shape))
             .combinedClickable(
                 role = Role.Button,
                 onClick = onTap,

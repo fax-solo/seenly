@@ -48,6 +48,8 @@ class DataStoreSettingsRepository(
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val STALE_DAYS = intPreferencesKey("stale_after_days")
         val EPISODE_SQUARES = booleanPreferencesKey("episode_squares")
+        val SHELF_AS_LIST = booleanPreferencesKey("shelf_as_list")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val DECK_DISMISSED = stringSetPreferencesKey("deck_dismissed_candidates")
     }
 
@@ -81,6 +83,8 @@ class DataStoreSettingsRepository(
             notifications = notifications,
             deckDismissedCandidates = this[Keys.DECK_DISMISSED] ?: emptySet(),
             episodeSquares = this[Keys.EPISODE_SQUARES] ?: false,
+            shelfAsList = this[Keys.SHELF_AS_LIST],
+            recentSearches = this[Keys.RECENT_SEARCHES].orEmpty().lines().filter { it.isNotBlank() },
         )
     }
 
@@ -125,6 +129,8 @@ class DataStoreSettingsRepository(
     }
 
     override suspend fun setEpisodeSquares(squares: Boolean) = update { it[Keys.EPISODE_SQUARES] = squares }
+    override suspend fun setShelfAsList(list: Boolean) = update { it[Keys.SHELF_AS_LIST] = list }
+    override suspend fun setRecentSearches(searches: List<String>) = update { it[Keys.RECENT_SEARCHES] = searches.joinToString("\n") }
 
     private companion object {
         /** Deck dismissals are a convenience cache; keep the store bounded. */

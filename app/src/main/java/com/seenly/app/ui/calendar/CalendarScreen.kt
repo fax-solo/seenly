@@ -2,7 +2,6 @@ package com.seenly.app.ui.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +9,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -41,7 +38,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.AppContainer
@@ -56,7 +52,6 @@ import com.seenly.app.ui.appLocale
 import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.components.LoadingRows
 import com.seenly.app.ui.components.PageHeader
-import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.SectionHeader
 import com.seenly.app.ui.components.eventTypeLabel
 import com.seenly.app.ui.components.mediaTypeLabel
@@ -65,7 +60,7 @@ import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.formatMonthYear
 import com.seenly.app.ui.formatNumber
 import com.seenly.app.ui.seenlyViewModel
-import com.seenly.app.ui.theme.Coral
+import com.seenly.app.ui.tapes.PictureTape
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -88,99 +83,100 @@ fun CalendarScreen(
         return
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        item {
-            PageHeader(title = stringResource(R.string.calendar_title), onBack = onBack) {
-                TextButton(onClick = viewModel::goToToday) {
-                    Text(stringResource(R.string.calendar_today), style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(title = stringResource(R.string.calendar_title), onBack = onBack) {
+            TextButton(onClick = viewModel::goToToday) {
+                Text(stringResource(R.string.calendar_today), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            if (errorText != null) {
+                item {
+                    ErrorBanner(message = errorText)
                 }
             }
-        }
-        if (errorText != null) {
             item {
-                ErrorBanner(message = errorText)
+                MonthGrid(
+                    month = state.month,
+                    selected = state.selectedDate,
+                    today = state.today,
+                    data = state.data,
+                    onPrevious = viewModel::previousMonth,
+                    onNext = viewModel::nextMonth,
+                    onSelect = viewModel::selectDate,
+                )
             }
-        }
-        item {
-            MonthGrid(
-                month = state.month,
-                selected = state.selectedDate,
-                today = state.today,
-                data = state.data,
-                onPrevious = viewModel::previousMonth,
-                onNext = viewModel::nextMonth,
-                onSelect = viewModel::selectDate,
-            )
-        }
-        item {
-            Text(
-                text = state.selectedDate.formatMedium(),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
-            )
-        }
-        val activities = state.data.activityByDate[state.selectedDate].orEmpty()
-        val upcoming = state.data.upcomingEpisodesByDate[state.selectedDate].orEmpty()
-        val releases = state.data.upcomingReleasesByDate[state.selectedDate].orEmpty()
-        if (activities.isEmpty() && upcoming.isEmpty() && releases.isEmpty()) {
             item {
                 Text(
-                    text = stringResource(R.string.calendar_nothing),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    text = state.selectedDate.formatMedium(),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
                 )
             }
-        }
-        if (activities.isNotEmpty()) {
-            item { SectionHeader(title = stringResource(R.string.calendar_activity)) }
-            items(activities.size) { index ->
-                val activity = activities[index]
-                ActivityRow(activity = activity, onClick = { onOpenMedia(activity.mediaId) })
-            }
-        }
-        if (upcoming.isNotEmpty()) {
-            item { SectionHeader(title = stringResource(R.string.calendar_upcoming)) }
-            items(upcoming.size) { index ->
-                val episode = upcoming[index]
-                UpcomingRow(episode = episode, onClick = { onOpenMedia(episode.mediaId) })
-            }
-        }
-        if (releases.isNotEmpty()) {
-            item { SectionHeader(title = stringResource(R.string.calendar_releases)) }
-            items(releases.size) { index ->
-                val entry = releases[index]
-                ReleaseRow(entry = entry, onClick = { onOpenMedia(entry.media.id) })
-            }
-        }
-
-        val future = state.data.upcomingEpisodesByDate
-            .filterKeys { it.isAfter(state.today) }
-            .toSortedMap()
-            .entries
-            .take(8)
-        if (future.isNotEmpty()) {
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.calendar_next_days),
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            future.forEach { (date, episodes) ->
-                item(key = "future_$date") {
+            val activities = state.data.activityByDate[state.selectedDate].orEmpty()
+            val upcoming = state.data.upcomingEpisodesByDate[state.selectedDate].orEmpty()
+            val releases = state.data.upcomingReleasesByDate[state.selectedDate].orEmpty()
+            if (activities.isEmpty() && upcoming.isEmpty() && releases.isEmpty()) {
+                item {
                     Text(
-                        text = date.formatMedium(),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = stringResource(R.string.calendar_nothing),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 2.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
-                items(episodes.size, key = { index -> "future_${date}_${episodes[index].episodeId}" }) { index ->
-                    val episode = episodes[index]
+            }
+            if (activities.isNotEmpty()) {
+                item { SectionHeader(title = stringResource(R.string.calendar_activity), margin = 16.dp) }
+                items(activities.size) { index ->
+                    val activity = activities[index]
+                    ActivityRow(activity = activity, onClick = { onOpenMedia(activity.mediaId) })
+                }
+            }
+            if (upcoming.isNotEmpty()) {
+                item { SectionHeader(title = stringResource(R.string.calendar_upcoming), margin = 16.dp) }
+                items(upcoming.size) { index ->
+                    val episode = upcoming[index]
                     UpcomingRow(episode = episode, onClick = { onOpenMedia(episode.mediaId) })
+                }
+            }
+            if (releases.isNotEmpty()) {
+                item { SectionHeader(title = stringResource(R.string.calendar_releases), margin = 16.dp) }
+                items(releases.size) { index ->
+                    val entry = releases[index]
+                    ReleaseRow(entry = entry, onClick = { onOpenMedia(entry.media.id) })
+                }
+            }
+
+            val future = state.data.upcomingEpisodesByDate
+                .filterKeys { it.isAfter(state.today) }
+                .toSortedMap()
+                .entries
+                .take(8)
+            if (future.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = stringResource(R.string.calendar_next_days),
+                        modifier = Modifier.padding(top = 8.dp),
+                        margin = 16.dp,
+                    )
+                }
+                future.forEach { (date, episodes) ->
+                    item(key = "future_$date") {
+                        Text(
+                            text = date.formatMedium(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    items(episodes.size, key = { index -> "future_${date}_${episodes[index].episodeId}" }) { index ->
+                        val episode = episodes[index]
+                        UpcomingRow(episode = episode, onClick = { onOpenMedia(episode.mediaId) })
+                    }
                 }
             }
         }
@@ -258,7 +254,7 @@ private fun MonthGrid(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            KeyEntry(stringResource(R.string.calendar_key_seen)) { SeenDot(Coral) }
+            KeyEntry(stringResource(R.string.calendar_key_seen)) { SeenDot(MaterialTheme.colorScheme.primary) }
             KeyEntry(stringResource(R.string.calendar_key_coming)) { ComingDot(MaterialTheme.colorScheme.tertiary) }
         }
     }
@@ -278,10 +274,10 @@ private fun KeyEntry(label: String, dot: @Composable () -> Unit) {
 
 /** Filled for what was seen, a ring for what is still to come: told apart without colour. */
 @Composable
-private fun SeenDot(color: Color) = Box(Modifier.size(7.dp).background(color, CircleShape))
+private fun SeenDot(color: Color) = Box(Modifier.size(7.dp).background(color, RoundedCornerShape(1.5.dp)))
 
 @Composable
-private fun ComingDot(color: Color) = Box(Modifier.size(7.dp).border(1.5.dp, color, CircleShape))
+private fun ComingDot(color: Color) = Box(Modifier.size(7.dp).border(1.5.dp, color, RoundedCornerShape(1.5.dp)))
 
 @Composable
 private fun DayCell(
@@ -320,7 +316,7 @@ private fun DayCell(
             color = if (selected) scheme.background else scheme.onSurface,
         )
         Row(Modifier.height(7.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (seen > 0) SeenDot(Coral)
+            if (seen > 0) SeenDot(MaterialTheme.colorScheme.primary)
             if (coming > 0) ComingDot(if (selected) scheme.background else scheme.tertiary)
         }
     }
@@ -335,6 +331,7 @@ private fun ActivityRow(activity: ActivityItem, onClick: () -> Unit) = EventRow(
     ).joinToString(" · "),
     posterUrl = activity.posterUrl,
     onClick = onClick,
+    seen = true,
 )
 
 @Composable
@@ -354,34 +351,5 @@ private fun ReleaseRow(entry: LibraryEntry, onClick: () -> Unit) = EventRow(
 )
 
 @Composable
-private fun EventRow(title: String, note: String, posterUrl: String?, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PosterImage(
-            url = posterUrl,
-            contentDescription = null,
-            modifier = Modifier
-                .size(width = 44.dp, height = 62.dp)
-                .clip(MaterialTheme.shapes.small),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
+private fun EventRow(title: String, note: String, posterUrl: String?, onClick: () -> Unit, seen: Boolean = false) =
+    PictureTape(title, note, posterUrl, strong = !seen, onClick = onClick, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))

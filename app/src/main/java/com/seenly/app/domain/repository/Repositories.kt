@@ -218,6 +218,8 @@ interface SettingsRepository {
     /** Candidate keys ("PROVIDER/externalId") swiped away in the recommendation deck. */
     suspend fun setDeckDismissedCandidates(keys: Set<String>)
     suspend fun setEpisodeSquares(squares: Boolean)
+    suspend fun setShelfAsList(list: Boolean)
+    suspend fun setRecentSearches(searches: List<String>)
 }
 
 enum class ImportMode { MERGE, REPLACE }

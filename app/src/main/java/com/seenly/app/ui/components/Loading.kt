@@ -99,7 +99,7 @@ fun LoadingPosters(rows: Int, modifier: Modifier = Modifier) = BoxWithConstraint
 
 /** A page of rows: a small picture and two lines of text. */
 @Composable
-fun LoadingRows(modifier: Modifier = Modifier, rows: Int = 6) = Shapes(modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+fun LoadingRows(modifier: Modifier = Modifier, rows: Int = 6) = Shapes(modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
     repeat(rows) {
         Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Block(Modifier.size(56.dp), MaterialTheme.shapes.medium)

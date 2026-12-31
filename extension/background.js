@@ -1,5 +1,6 @@
 /** Joins playback with the page description and keeps the result, all inside this browser. */
-import { current, emptyState, ignore, label, recognise, record, removeSeen, stopIgnoring } from './tracker.js';
+import { linker } from './link.js';
+import { current, emptyState, finish, ignore, label, recognise, record, removeSeen, stopIgnoring } from './tracker.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const cleanHost = (host) => host.toLowerCase().replace(/^www\./, '');
@@ -8,6 +9,7 @@ const cleanHost = (host) => host.toLowerCase().replace(/^www\./, '');
 let chain = Promise.resolve();
 const serial = (work) => { const run = chain.then(work, work); chain = run.catch(() => {}); return run; };
 const load = () => api.storage.local.get(emptyState());
+const phone = linker({ api, serial });
 
 /** Stands for a page whose video is not tracked, so that its address and title are not kept. */
 const NOT_TRACKED = { host: '', path: '', candidates: [] };
@@ -38,15 +40,16 @@ async function onBeat(message, sender) {
   const page = await describe(message, sender, sites);
   const host = cleanHost(page.host);
   if (!host || sites.includes(host)) { show(null, sender.tab.id); return; }
-  const video = await store({ ...message, host, path: page.path, candidates: page.candidates });
+  const { video, finished } = await store({ ...message, host, path: page.path, candidates: page.candidates });
   show(video, sender.tab.id);
+  await (finished ? phone.send() : phone.retry());
 }
 
 const store = (beat) => serial(async () => {
   const before = await load();
-  const { state, video } = record(before, beat);
+  const { state, video, finished } = record(before, beat);
   if (state !== before) await api.storage.local.set(state);
-  return video;
+  return { video, finished };
 });
 
 function show(video, tabId) {
@@ -61,19 +64,33 @@ function show(video, tabId) {
 
 /** What the popup asks for. It never writes the lists itself, so it cannot undo a report. */
 const CHANGES = {
+  finish: (state, { key }) => finish(state, key, Date.now()),
   remove: (state, { id }) => removeSeen(state, id),
   ignore: (state, { title }) => ignore(state, title),
   notice: (state, { name }) => stopIgnoring(state, name),
 };
 
+const FROM_POPUP = {
+  change: (message) => (Object.hasOwn(CHANGES, message.change)
+    ? serial(async () => api.storage.local.set(CHANGES[message.change](await load(), message)))
+      .then(() => (message.change === 'finish' ? phone.send() : null)) : null),
+  link: ({ code }) => phone.join(code),
+  refused: () => phone.decided(false),
+  unlink: () => phone.leave(),
+  send: () => phone.send(),
+};
+
 api.runtime.onMessage.addListener((message, sender, reply) => {
-  const work = message?.type === 'beat' && sender.tab ? () => onBeat(message, sender)
-    : message?.type === 'change' && sender.url?.startsWith(api.runtime.getURL('')) && Object.hasOwn(CHANGES, message.change)
-      ? () => serial(async () => api.storage.local.set(CHANGES[message.change](await load(), message))) : null;
+  const work = message?.type === 'beat' && sender.tab ? onBeat(message, sender)
+    : sender.url?.startsWith(api.runtime.getURL('')) && Object.hasOwn(FROM_POPUP, message?.type) ? FROM_POPUP[message.type](message) : null;
   if (!work) return false;
-  work().then(() => reply(true), () => reply(false));
+  work.then((answer) => reply(answer ?? true), () => reply(false));
   return true;
 });
+
+api.permissions.onAdded.addListener(() => phone.decided(true).then(phone.send));
+/** What could not be sent before the browser closed. */
+api.runtime.onStartup.addListener(() => phone.send());
 
 /** Up to 0.2 this kept reports for a program on the PC, and "ignored" was the list of sites. */
 api.runtime.onInstalled.addListener(() => serial(async () => {

@@ -8,9 +8,13 @@ import com.seenly.app.core.common.AppClock
 import com.seenly.app.core.common.AppDispatchers
 import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
+import com.seenly.app.domain.model.BrowserWatch
+import com.seenly.app.domain.repository.AccountDevices
 import com.seenly.app.domain.repository.AccountState
 import com.seenly.app.domain.repository.CatalogRepository
 import com.seenly.app.domain.repository.CloudRepository
+import com.seenly.app.domain.repository.LinkCode
+import com.seenly.app.domain.repository.LinkedBrowser
 import com.seenly.app.domain.repository.SignedInPhone
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +41,10 @@ internal class CloudRepositoryImpl(
     private val withoutDetails: suspend (Int) -> List<Long>,
     private val clock: AppClock,
     private val dispatchers: AppDispatchers,
+    /** Stores what linked browsers handed in, without a connection. */
+    private val takeIn: suspend (List<BrowserWatch>) -> Unit = {},
+    /** Finds the titles for it, which may take a while. */
+    private val lookUp: suspend () -> Unit = {},
 ) : CloudRepository {
 
     private val app = context.applicationContext
@@ -107,31 +115,55 @@ internal class CloudRepositoryImpl(
 
     override suspend fun sync(): Outcome<Unit> {
         if (!state.value.signedIn) return invalid("signed_out")
-        val result = signedIn { client, token ->
-            _state.update { it.copy(saving = true) }
-            try {
-                exchange(client, token)
-                prefs.edit { putLong(LAST, clock.nowMillis()) }
-            } finally {
-                refreshState()
-            }
+        var arrived = false
+        val result = save { client, token -> arrived = collect(client, token) }
+        if (arrived) {
+            lookUp()
+            save()
         }
         // Outside the lock: the catalogue may be slow, and the library is safe already.
         if (result is Outcome.Success) withoutDetails(DETAILS_AT_ONCE).forEach { catalog.refresh(it) }
         return result
     }
 
-    private suspend fun exchange(client: CloudClient, token: String) {
+    private suspend fun save(ifWaiting: (suspend (CloudClient, String) -> Unit)? = null): Outcome<Unit> =
+        signedIn { client, token ->
+            _state.update { it.copy(saving = true) }
+            try {
+                val waiting = exchange(client, token)
+                if (waiting) ifWaiting?.invoke(client, token)
+                prefs.edit { putLong(LAST, clock.nowMillis()) }
+            } finally {
+                refreshState()
+            }
+        }
+
+    /** The server forgets each part only after it is stored here, so a break in between loses nothing. */
+    private suspend fun collect(client: CloudClient, token: String): Boolean {
+        var any = false
+        while (true) {
+            val part = client.watched(token)
+            if (part.isEmpty()) return any
+            takeIn(part.map { BrowserWatch(it.id, it.title, it.season, it.episode, it.minutes, it.anime, it.at) })
+            client.watchedKept(token, part.maxOf { it.seq })
+            any = true
+        }
+    }
+
+    /** True when linked browsers have something waiting. */
+    private suspend fun exchange(client: CloudClient, token: String): Boolean {
         var fresh = false
         repeat(ROUNDS) {
             try {
                 val items = LinkedHashMap<Pair<String, String>, CloudItem>()
                 val start = library.cursor()
                 var seq = start
+                var waiting = false
                 do {
                     val page = client.pull(token, seq)
                     page.items.forEach { items[it.kind to it.key] = it }
                     seq = page.seq
+                    waiting = page.watched
                 } while (page.more)
                 if (items.isNotEmpty() || seq != start) {
                     library.apply(items.values.toList(), seq, chosenNotes())?.let { on -> prefs.edit { putBoolean(NOTES, on) } }
@@ -141,7 +173,7 @@ internal class CloudRepositoryImpl(
                     seq = client.push(token, seq, part.map { it.item })
                     library.agreed(part, seq)
                 }
-                return
+                return waiting
             } catch (refusal: CloudRefusal) {
                 when (refusal.code) {
                     "behind" -> Unit // Another phone saved something meanwhile.
@@ -176,9 +208,19 @@ internal class CloudRepositoryImpl(
 
     private fun chosenNotes(): Boolean? = if (prefs.contains(NOTES)) prefs.getBoolean(NOTES, false) else null
 
-    override suspend fun phones(): Outcome<List<SignedInPhone>> = signedIn { client, token ->
-        client.overview(token).phones.map { SignedInPhone(it.device, it.used, it.here) }
+    override suspend fun devices(): Outcome<AccountDevices> = signedIn { client, token ->
+        val found = client.overview(token)
+        AccountDevices(
+            phones = found.phones.map { SignedInPhone(it.device, it.used, it.here) },
+            browsers = found.browsers.map { LinkedBrowser(it.id, it.device, it.used) },
+        )
     }
+
+    override suspend fun newLinkCode(): Outcome<LinkCode> = signedIn { client, token ->
+        client.linkCode(token).let { LinkCode(it.code, it.seconds * 1000) }
+    }
+
+    override suspend fun unlinkBrowser(id: Long): Outcome<Unit> = signedIn { client, token -> client.removeBrowser(token, id) }
 
     @Serializable
     private class Download(val account: String, val items: List<Item>) {

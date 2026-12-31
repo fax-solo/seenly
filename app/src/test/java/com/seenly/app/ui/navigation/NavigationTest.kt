@@ -57,52 +57,52 @@ class NavigationTest {
 
     @Test
     fun `the bar is on every page and marks where it was opened from`() {
-        tap(tab("You"))
+        tap(tab("Diary"))
         for (page in listOf("Calendar", "Lists", "Goals", "Reviews")) {
             tap(hasText(page) and hasClickAction())
             see(back)
-            compose.onNode(tab("You")).assertIsDisplayed().assertIsSelected()
-            tap(tab("You"))
-            see(hasContentDescription("Settings"))
+            compose.onNode(tab("Diary")).assertIsDisplayed().assertIsSelected()
+            tap(tab("Diary"))
+            see(hasContentDescription("Profile"))
         }
         tap(hasText("Calendar") and hasClickAction())
         see(back)
-        tap(tab("Home"))
+        tap(tab("Now"))
         see(hasText("Planned"))
-        compose.onNode(tab("Home")).assertIsSelected()
+        compose.onNode(tab("Now")).assertIsSelected()
     }
 
     @Test
     fun `a tab opens where it was left, and tapping it again goes to its first page`() {
-        tap(tab("Library"))
-        tap(hasText("Harbour Lights"))
+        tap(tab("Shelf"))
+        tap(hasContentDescription("Harbour Lights", substring = true))
         see(back)
-        tap(tab("Discover"))
+        tap(tab("Find"))
         compose.waitUntil(WAIT) { compose.onAllNodes(back).fetchSemanticsNodes().isEmpty() }
-        tap(tab("Library"))
+        tap(tab("Shelf"))
         see(back)
-        compose.onNode(tab("Library")).assertIsSelected()
-        tap(tab("Library"))
+        compose.onNode(tab("Shelf")).assertIsSelected()
+        tap(tab("Shelf"))
         see(hasContentDescription("Search your library"))
     }
 
     @Test
-    fun `Home behaves like the other tabs`() {
+    fun `Now behaves like the other tabs`() {
         tap(hasText("Harbour Lights"))
         see(back)
-        tap(tab("Library"))
+        tap(tab("Shelf"))
         see(hasContentDescription("Search your library"))
         // Where it was left, then its first page.
-        tap(tab("Home"))
+        tap(tab("Now"))
         see(back)
-        tap(tab("Home"))
-        see(hasText("seenly"))
+        tap(tab("Now"))
+        see(hasText("Planned"))
         // From its first page it opens there, and not on the tab that was open in between.
-        tap(tab("Library"))
+        tap(tab("Shelf"))
         see(hasContentDescription("Search your library"))
-        tap(tab("Home"))
-        see(hasText("seenly"))
-        compose.onNode(tab("Home")).assertIsSelected()
+        tap(tab("Now"))
+        see(hasText("Planned"))
+        compose.onNode(tab("Now")).assertIsSelected()
     }
 
     private val back = hasContentDescription("Back")

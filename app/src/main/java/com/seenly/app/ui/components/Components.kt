@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StarHalf
 import androidx.compose.material.icons.rounded.Add
@@ -25,13 +24,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,9 +64,11 @@ import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.ui.formatRating
 import com.seenly.app.ui.formatYear
+import com.seenly.app.ui.tapes.tapeColors
 import com.seenly.app.ui.theme.ArtworkShade
 import com.seenly.app.ui.theme.LocalDarkTheme
 import com.seenly.app.ui.theme.OnArtwork
+import com.seenly.app.ui.theme.snug
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -117,7 +120,7 @@ fun StatusPill(status: WatchStatus, modifier: Modifier = Modifier) {
     val color = watchStatusColor(status)
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.small,
         color = color.copy(alpha = 0.14f),
         contentColor = color,
     ) {
@@ -161,7 +164,7 @@ fun PosterImage(
             )
         } else {
             val quiet = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            SeenlyMark(modifier = Modifier.size(40.dp), top = quiet, bottom = quiet)
+            SeenlyMark(modifier = Modifier.size(40.dp), colors = listOf(quiet, quiet, quiet))
         }
     }
 }
@@ -191,7 +194,7 @@ fun MediaCard(
             )
         }
         entry.progressFraction?.takeIf { it > 0f && it < 1f }?.let { progress ->
-            ProgressLine(progress, Modifier.padding(top = 8.dp))
+            ProgressLine(progress, Modifier.padding(top = 8.dp), tapeColors(entry.media.title).strong)
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -241,7 +244,7 @@ fun ProviderPosterCard(
             if (onAdd != null) IconButton(onClick = onAdd, modifier = Modifier.align(Alignment.TopEnd).size(48.dp)) {
                 // Easy to hit, without hiding the picture.
                 Box(
-                    modifier = Modifier.size(32.dp).background(ArtworkShade.copy(alpha = 0.75f), CircleShape),
+                    modifier = Modifier.size(32.dp).background(ArtworkShade.copy(alpha = 0.75f), MaterialTheme.shapes.small),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (adding) {
@@ -294,7 +297,7 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    margin: Dp = 20.dp,
+    margin: Dp = 16.dp,
 ) {
     Row(
         modifier = modifier
@@ -304,8 +307,8 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.weight(1f).snug(MaterialTheme.typography.headlineSmall).semantics { heading() },
         )
         if (actionLabel != null && onAction != null) {
             // The label, not its touch area, ends at the margin.
@@ -326,12 +329,12 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 36.dp),
+            .padding(horizontal = 16.dp, vertical = 36.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+                .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -351,7 +354,7 @@ fun EmptyState(
         )
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(18.dp))
-            Button(onClick = onAction, modifier = Modifier.heightIn(min = 52.dp)) { Text(actionLabel) }
+            MainButton(onClick = onAction, modifier = Modifier.heightIn(min = 52.dp)) { Text(actionLabel) }
         }
     }
 }
@@ -365,7 +368,7 @@ fun ErrorBanner(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
@@ -402,7 +405,7 @@ fun RatingStars(rating: Double?, modifier: Modifier = Modifier) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = LocalContentColor.current,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -411,7 +414,7 @@ fun RatingStars(rating: Double?, modifier: Modifier = Modifier) {
             Text(
                 text = formatRating(it) ?: "",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = LocalContentColor.current,
             )
         }
     }
@@ -514,7 +517,7 @@ fun RatingBadge(rating: Double?, modifier: Modifier = Modifier) {
     if (rating == null) return
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     ) {

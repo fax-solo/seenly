@@ -77,7 +77,7 @@ class PlayerTest {
         container.incoming.value = Incoming.read(Intent(Intent.ACTION_VIEW, Uri.parse("content://files.test/7%3A1")), null)
         compose.setContent { SeenlyTheme(darkTheme = true) { SeenlyRoot(container) } }
         compose.waitUntilAtLeastOneExists(hasText("Dark"), WAIT)
-        assertTrue("the bar at the bottom makes room", compose.onAllNodesWithText("Library").fetchSemanticsNodes().isEmpty())
+        assertTrue("the bar at the bottom makes room", compose.onAllNodesWithText("Shelf").fetchSemanticsNodes().isEmpty())
         // Simulated Android's clock only moves when told to.
         compose.waitUntil(WAIT) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
@@ -86,7 +86,7 @@ class PlayerTest {
         assertEquals(series.episodeIds[1], runBlocking { container.database.watchEventDao().getAll().single().episodeId })
         compose.waitUntilAtLeastOneExists(hasText("Seen", substring = true), WAIT)
         compose.onNode(hasContentDescription("Back") and hasClickAction()).performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Library"), WAIT)
+        compose.waitUntilAtLeastOneExists(hasText("Shelf"), WAIT)
     }
 
     @Test

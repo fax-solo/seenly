@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -46,8 +43,10 @@ import com.seenly.app.R
 import com.seenly.app.domain.repository.BackupSummary
 import com.seenly.app.domain.repository.ImportMode
 import com.seenly.app.ui.appErrorText
+import com.seenly.app.ui.components.BlockTitle
 import com.seenly.app.ui.components.ChoiceRow
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.MainButton
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.SurfaceCard
@@ -93,8 +92,8 @@ fun BackupScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item {
                 Text(
@@ -112,33 +111,21 @@ fun BackupScreen(
             }
 
             item {
-                Column(Modifier.padding(top = 16.dp)) {
+                Column {
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.FileDownload,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.backup_export),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
+                        BlockTitle(stringResource(R.string.backup_export))
                         Text(
                             text = stringResource(R.string.backup_export_description),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
-                        Button(
+                        MainButton(
                             onClick = {
                                 exportLauncher.launch("seenly-backup-${LocalDate.now()}.json")
                             },
                             enabled = !state.working,
-                            modifier = Modifier.heightIn(min = 52.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
                             Text(stringResource(R.string.backup_export))
                         }
@@ -147,24 +134,12 @@ fun BackupScreen(
             }
 
             item {
-                Column(Modifier.padding(top = 16.dp)) {
+                Column {
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.FileUpload,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.backup_import),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
+                        BlockTitle(stringResource(R.string.backup_import))
                         Text(
                             text = stringResource(R.string.backup_import_description),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(10.dp))
@@ -173,7 +148,7 @@ fun BackupScreen(
                                 importLauncher.launch(arrayOf("application/json", "text/plain"))
                             },
                             enabled = !state.working,
-                            modifier = Modifier.heightIn(min = 52.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
                             Text(stringResource(R.string.backup_import))
                         }
@@ -182,28 +157,24 @@ fun BackupScreen(
             }
 
             item {
-                Column(Modifier.padding(top = 16.dp)) {
+                Column {
                     Column {
-                        Text(
-                            text = stringResource(R.string.backup_about_title),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(Modifier.height(6.dp))
+                        BlockTitle(stringResource(R.string.backup_about_title))
                         Text(
                             text = stringResource(R.string.backup_about_body),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = stringResource(R.string.backup_credentials_note),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.backup_schema_note),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -237,14 +208,14 @@ fun BackupScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = stringResource(R.string.backup_replace_warning),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
             },
             confirmButton = {
-                Button(
+                MainButton(
                     onClick = {
                         val uri = pendingImport
                         if (uri != null) {
@@ -300,7 +271,7 @@ private fun ResultCard(summary: BackupSummary, imported: Boolean) {
                 pluralStringResource(R.plurals.episodes_count, summary.episodeCount, summary.episodeCount),
                 pluralStringResource(R.plurals.viewings_count, summary.eventCount, summary.eventCount),
             ).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(2.dp))
@@ -310,7 +281,7 @@ private fun ResultCard(summary: BackupSummary, imported: Boolean) {
                 pluralStringResource(R.plurals.goals_count, summary.goalCount, summary.goalCount),
                 stringResource(R.string.backup_summary_format, summary.schemaVersion),
             ).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

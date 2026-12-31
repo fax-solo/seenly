@@ -31,16 +31,18 @@ backend, analytics service, or cloud sync.
 
 ### Library and tracking
 
-- The bar at the bottom (Home, Library, Discover, You) stays on every page and marks where
+- The bar at the bottom (Now, Shelf, Find, Diary) stays on every page and marks where
   you are. A tab opens where you left it; tapping the open tab goes to its first page, then
   to the top.
-- Home opens on the next episode with a one-tap "Mark as seen" and Undo, then what
-  else you are watching, the next 7 days and what you planned. The parts under the next
-  episode can be hidden in Settings.
-- Discover opens on a swipeable recommendation deck. Swiping towards "Plan to
+- Now lists everything with an episode ready as tapes: the strong part of a tape is what you
+  have watched of the season, and its button marks the next episode, with Undo. Sort by last
+  watched, least left or shortest; a second view shows your week. What comes next and what you
+  planned stand below. The parts can be hidden in Settings.
+- Every title has a colour of its own, taken once from its artwork, or from its name without one.
+- Find opens on a swipeable recommendation deck. Swiping towards "Plan to
   watch" adds the title, swiping the other way dismisses it permanently, and "Already
   seen" adds it as seen on its original air dates. "View all" lists every candidate.
-- Library shelves by status, and a grid with search, type/category/status/genre filters, minimum rating,
+- Shelf: rows by status, and a grid with search, type/category/status/genre filters, minimum rating,
   release-year filters, and six sort orders.
 - A title page with the next episode on top and three tabs: Episodes, About (story, trailer,
   where to watch, cast, related titles) and Activity (review, rewatches, history), with
@@ -79,8 +81,9 @@ backend, analytics service, or cloud sync.
 - Deterministic local recommendations based on rated/completed/favorite genres;
   no server profiling. The remote recommendation deck extends this with sequels
   and genre-matched titles, never suggesting library titles back.
-- A You tab with the hours of each month, a month view of the days you watched,
-  categories, all-time statistics, and links to lists, calendar, goals, reviews,
+- A Diary with the hours of this month, the last seven days as tapes cut to the time each title
+  took, a month view of the days you watched, categories, and all-time statistics. Calendar, lists,
+  goals and reviews open from there, and so does the Profile: account, linked browsers, tracking,
   sync, backup, and settings.
 
 ### Discovery
@@ -107,7 +110,9 @@ backend, analytics service, or cloud sync.
   shown, and named so. Lookups run concurrently, are rate-limited and
   cached, and never fail an import. A missing rating stays unknown rather than
   being guessed.
-- Discover has category chips only; no provider/source picker and no API-key
+- Find asks how long you have (25 minutes, an hour, a film) and suggests one title at a time. A search
+  starts while you type, shows your own titles first with their next episode to mark, and is remembered.
+- Find has category chips only; no provider/source picker and no API-key
   configuration is required. Changing category or search cancels older
   in-flight requests so a stale response can never overwrite the active feed;
   empty filters show a clear empty state instead of leftover results.
@@ -119,9 +124,9 @@ backend, analytics service, or cloud sync.
 
 ### Interface
 
-- Jetpack Compose and Material 3 with a cinematic dark-first palette and amber
-  accent; light, dark, and system modes are persisted.
-- Full English and Arabic resource sets (526 keys each), RTL support, and an
+- Jetpack Compose and Material 3. Every title is a tape in the colour of its artwork, filled as far
+  as you have watched; light, dark, and system modes are persisted.
+- Full English and Arabic resource sets (the same keys in both), RTL support, and an
   in-app language override persisted in DataStore. Dates, numbers, weekday and
   month names, notification channel names, and notification bodies follow the
   app language configuration rather than the raw system default locale.
@@ -134,7 +139,7 @@ backend, analytics service, or cloud sync.
 
 ### Playing and tracking on the phone
 
-You → Play and track. Both ways below work without any special permission.
+Diary → the person button → Play and track. Both ways below work without any special permission.
 
 - **Downloaded episodes.** "Open a video" there, or "Open with" → Seenly in a file manager. The
   player (AndroidX Media3) reads the title from the file name and marks the episode as seen once
@@ -318,7 +323,7 @@ memory, stop other Gradle/Kotlin daemons before running tests or lint.
 - TMDB allows its data to be kept for 6 months, so titles from it are fetched again after 5.
 - Provider calls use HTTPS only. Cleartext HTTP is blocked by
   `network_security_config.xml`.
-- Discover requires network access. Library, lists, goals, stats, reviews,
+- Find requires network access. Library, lists, goals, stats, reviews,
   backup, and all tracking actions work offline.
 - A failed metadata refresh is non-fatal. Existing metadata and all personal data
   remain available. External ratings are best-effort and may be absent.
@@ -334,14 +339,21 @@ memory, stop other Gradle/Kotlin daemons before running tests or lint.
 ### The extension
 
 `extension/` notices the episodes and films you watch in the browser and remembers them. It needs
-nothing else: no program on the PC, no account, no connection of its own. The button shows what is
-playing and what you have seen, with "Remove" and "Not a series or film" for mistakes.
+nothing else: no program on the PC and no account. The button shows what is
+playing, with "Seen" to mark it at once and "Ignore it" for what is no series or film, and everything
+you have seen.
 
 - An episode or film counts once 80% of it was really played, also over several sittings. Skipped
   parts, adverts, episodes under 4 minutes, films under 40, and sites such as YouTube are left out.
-- Everything stays in the browser, and removing the extension deletes it. Firefox switches the
+- Everything stays in the browser unless you link it, and removing the extension deletes it. Firefox switches the
   extension off when it closes, until Mozilla has signed it: load it again and the list is back.
-- It is not linked to the phone app yet (see PLAN.md).
+- **Linking it to the phone** (0.4.0) is optional: on the phone, "Link a browser" on the Account page
+  shows a one-time code; type it under "Link to your phone" in the extension. Finished titles then go
+  through the account server to the phone, which marks them as seen, or asks when it does not know the
+  name. A linked browser can only hand in titles; it cannot read the library. The link needs an app
+  built with the server address, and `extension/server.json` with `{ "url": "https://..." }`, which git
+  leaves out. To try it on this computer, use a copy of the extension with `http://127.0.0.1:4760` there and the
+  localhost phone.
 - What it keeps is described in [extension/PRIVACY.md](extension/PRIVACY.md). `node store/pack.mjs` makes the
   packages for the Firefox and Chrome stores, and [store/STORE.md](store/STORE.md) holds the texts and steps.
 
@@ -366,8 +378,8 @@ node server.js      # then open http://localhost:4747
 npm test
 ```
 
-**Phone sync:** choose "Pair my phone" in the web app's Settings, then open You >
-Sync with PC in the Android app and type the code. Episodes and films finished on the
+**Phone sync:** choose "Pair my phone" in the web app's Settings, then open Diary >
+the person button > Sync with PC in the Android app and type the code. Episodes and films finished on the
 PC are added to the phone when both are on the same network. It is one way, PC to
 phone. The PC listens on port 4748 (TCP and UDP) only while paired, and everything is
 encrypted with a key made from the code. `SEENLY_SYNC_PORT` exists for tests; the
@@ -390,7 +402,7 @@ fields, and use Esc or the browser's Back button for Back. When a file in `app/s
 changes, the page updates by itself. Only this computer can open it.
 
 - It needs Java 17 and Node.js 22.13 or later. It installs nothing.
-- The library is made-up test data and starts fresh each time. Discover asks the same
+- The library is made-up test data and starts fresh each time. Find asks the same
   public catalogues as the app.
 - Accounts made there are saved only on this computer, in `build/server/accounts.db`.
 - `livephone/` is not part of the app. `live.init.gradle` adds it to the unit-test
@@ -501,7 +513,7 @@ physical Samsung SM-A055F:
 ```text
 ./gradlew :app:testDebugUnitTest   -> 218 tests, 0 failures
 ./gradlew :app:lintDebug           -> no lint errors (28 advisory warnings)
-node --test server/test/*.mjs       -> 21 tests, 0 failures
+node --test server/test/*.mjs       -> 32 tests, 0 failures
 ./gradlew :app:assembleDebug       -> build successful
 ```
 

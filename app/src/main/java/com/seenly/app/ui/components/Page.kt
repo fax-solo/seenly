@@ -18,15 +18,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -63,7 +63,7 @@ fun PageHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = if (onBack != null) 12.dp else 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = if (onBack != null) 8.dp else 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -90,13 +90,13 @@ fun PageHeader(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
         }
     }
 }
 
-/** A round button on a plain ground. */
+/** A button with only an icon, on a plain ground. */
 @Composable
 fun RoundButton(
     icon: ImageVector,
@@ -138,7 +138,7 @@ fun SearchField(
             }
         },
         singleLine = true,
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
         colors = TextFieldDefaults.colors(
@@ -167,7 +167,7 @@ fun ChoicePill(
     }
     Box(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.medium)
             .background(if (selected) scheme.onBackground else scheme.surfaceContainer)
             .then(interaction)
             .heightIn(min = 48.dp)
@@ -187,14 +187,14 @@ fun ChoicePill(
 fun PillRow(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) = LazyRow(
     state = state,
     modifier = modifier,
-    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     content = content,
 )
 
 @Composable
 fun Shelf(content: LazyListScope.() -> Unit) = LazyRow(
-    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     content = content,
 )
@@ -249,7 +249,7 @@ private fun RowText(label: String, note: String?, modifier: Modifier) {
     }
 }
 
-/** A secondary action: raised, not coral. */
+/** A secondary action: raised, not inverted. */
 @Composable
 fun QuietButton(
     onClick: () -> Unit,
@@ -257,11 +257,10 @@ fun QuietButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Button(
+    MainButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 50.dp),
         enabled = enabled,
-        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -269,4 +268,51 @@ fun QuietButton(
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
         content = content,
     )
+}
+
+/** Two ways to look at the same page. */
+@Composable
+fun TwoViews(first: String, second: String, onSecond: (Boolean) -> Unit, isSecond: Boolean, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.surfaceContainer)
+            .padding(3.dp)
+            .selectableGroup(),
+    ) {
+        listOf(false to first, true to second).forEach { (value, label) ->
+            val selected = isSecond == value
+            Box(
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(if (selected) scheme.onBackground else Color.Transparent)
+                    .selectable(selected = selected, role = Role.RadioButton) { onSecond(value) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) scheme.background else scheme.onBackground)
+            }
+        }
+    }
+}
+
+/** A message for a few seconds, with one thing to do about it. */
+@Composable
+fun ShortMessage(text: String, action: String, onAction: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(12.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.inverseSurface)
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = scheme.inverseOnSurface, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        if (action.isNotEmpty()) TextButton(onClick = onAction) { Text(action, color = scheme.inverseOnSurface) }
+    }
 }

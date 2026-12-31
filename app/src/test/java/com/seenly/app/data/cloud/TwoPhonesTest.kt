@@ -16,11 +16,14 @@ import com.seenly.app.data.repository.GoalsRepositoryImpl
 import com.seenly.app.data.repository.LibraryRepositoryImpl
 import com.seenly.app.data.repository.ListsRepositoryImpl
 import com.seenly.app.data.repository.WatchRepositoryImpl
+import com.seenly.app.domain.model.BrowserWatch
 import com.seenly.app.domain.model.GoalMetric
 import com.seenly.app.domain.model.GoalType
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.repository.ImportMode
+import com.seenly.app.domain.repository.LinkCode
+import com.seenly.app.domain.repository.LinkedBrowser
 import com.seenly.app.seedMovie
 import com.seenly.app.seedSeries
 import kotlinx.coroutines.flow.first
@@ -68,7 +71,10 @@ class TwoPhonesTest {
                 javaClass.classLoader, arrayOf(com.seenly.app.domain.repository.CatalogRepository::class.java),
             ) { _, _, _ -> error("not used") } as com.seenly.app.domain.repository.CatalogRepository,
             withoutDetails = { emptyList() }, clock = clock, dispatchers = TestSupport.dispatchers,
+            takeIn = { taken += it }, lookUp = { onLookUp() },
         )
+        val taken = mutableListOf<BrowserWatch>()
+        var onLookUp: suspend () -> Unit = {}
 
         suspend fun sync() = cloud.sync().also { assertTrue("$it", it is Outcome.Success) }
         suspend fun titles(): List<LibraryEntry> = library.observeLibrary().first().sortedBy { it.media.title }
@@ -276,6 +282,44 @@ class TwoPhonesTest {
         assertTrue(a.cloud.signIn("sam", "another password") is Outcome.Success)
         a.sync()
         assertEquals(listOf("Stays"), a.titles().map { it.media.title })
+    }
+
+    @Test
+    fun `what a linked browser saw is collected once, and what it brings is saved at once`() = runBlocking {
+        bothIn()
+        a.sync()
+        assertEquals(0, a.taken.size)
+        server.watched += listOf(Triple(1L, "Dark", 1), Triple(2L, "Dark", 2), Triple(3L, "Dark", 3))
+        a.onLookUp = { a.db.seedMovie("Found") }
+        a.sync()
+        assertEquals(listOf("w-1", "w-2", "w-3"), a.taken.map { it.id })
+        assertEquals(BrowserWatch("w-1", "Dark", null, 1, 24, true, 1001), a.taken.first())
+        b.sync()
+        assertEquals("only one phone gets them, the library brings them to the other", 0, b.taken.size)
+        assertEquals(listOf("Found"), b.titles().map { it.media.title })
+    }
+
+    @Test
+    fun `a break while collecting loses nothing`() = runBlocking {
+        bothIn()
+        server.watched += Triple(1L, "Dark", 1)
+        server.loseNextKept = true
+        assertEquals(AppError.Offline, (a.cloud.sync() as Outcome.Failure).error)
+        a.sync()
+        assertEquals("stored twice; storing it again changes nothing", listOf("w-1", "w-1"), a.taken.map { it.id })
+        assertTrue(server.watched.isEmpty())
+    }
+
+    @Test
+    fun `linking and unlinking a browser`() = runBlocking {
+        bothIn()
+        assertEquals(LinkCode("ABCD2345", 600_000), (a.cloud.newLinkCode() as Outcome.Success).value)
+        server.browsers += 7L
+        assertEquals(listOf(LinkedBrowser(7, "Firefox (Windows)", 5)), (a.cloud.devices() as Outcome.Success).value.browsers)
+        assertTrue(a.cloud.unlinkBrowser(7) is Outcome.Success)
+        assertTrue((a.cloud.devices() as Outcome.Success).value.browsers.isEmpty())
+        server.online = false
+        assertEquals(AppError.Offline, (a.cloud.newLinkCode() as Outcome.Failure).error)
     }
 
     private fun Phone.error(outcome: Outcome<Unit>) = ((outcome as Outcome.Failure).error as AppError.Invalid).message

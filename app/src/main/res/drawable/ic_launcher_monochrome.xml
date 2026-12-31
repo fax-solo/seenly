@@ -3,17 +3,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Two halves of a disc, slightly apart: drawn on a 64-unit grid, centred in the safe zone. -->
-    <group
-        android:scaleX="0.86"
-        android:scaleY="0.86"
-        android:translateX="26.48"
-        android:translateY="26.48">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M6,30a21,21 0,0 1,42 0z" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M16,34h42a21,21 0,0 1,-42 0z" />
-    </group>
+    <!-- Three tapes, the middle one not finished: drawn on a 44-unit grid, centred in the safe zone. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34,32.75h40a2.5,2.5 0,0 1,2.5,2.5v7.5a2.5,2.5 0,0 1,-2.5,2.5h-40a2.5,2.5 0,0 1,-2.5,-2.5v-7.5a2.5,2.5 0,0 1,2.5,-2.5z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34,47.75h25a2.5,2.5 0,0 1,2.5,2.5v7.5a2.5,2.5 0,0 1,-2.5,2.5h-25a2.5,2.5 0,0 1,-2.5,-2.5v-7.5a2.5,2.5 0,0 1,2.5,-2.5z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34,62.75h40a2.5,2.5 0,0 1,2.5,2.5v7.5a2.5,2.5 0,0 1,-2.5,2.5h-40a2.5,2.5 0,0 1,-2.5,-2.5v-7.5a2.5,2.5 0,0 1,2.5,-2.5z" />
 </vector>

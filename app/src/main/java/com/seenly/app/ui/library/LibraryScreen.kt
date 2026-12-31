@@ -1,8 +1,8 @@
 package com.seenly.app.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,12 +17,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,7 +27,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -49,11 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.AppContainer
@@ -61,21 +56,19 @@ import com.seenly.app.R
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.LibraryFilter
 import com.seenly.app.domain.model.LibrarySort
-import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.ui.appErrorText
+import com.seenly.app.ui.components.BlockTitle
 import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
-import com.seenly.app.ui.components.LoadingPosters
-import com.seenly.app.ui.components.PosterMinWidth
-import com.seenly.app.ui.components.MediaCard
+import com.seenly.app.ui.components.LoadingRows
+import com.seenly.app.ui.components.MainButton
 import com.seenly.app.ui.components.PageHeader
-import com.seenly.app.ui.components.PillRow
 import com.seenly.app.ui.components.RoundButton
 import com.seenly.app.ui.components.SearchField
-import com.seenly.app.ui.components.Shelf
+import com.seenly.app.ui.components.TwoViews
 import com.seenly.app.ui.components.categoryLabel
 import com.seenly.app.ui.components.categoryOrder
 import com.seenly.app.ui.components.mediaTypeLabel
@@ -86,8 +79,6 @@ import com.seenly.app.ui.navigation.OnTabAgain
 import com.seenly.app.ui.seenlyViewModel
 import kotlin.math.roundToInt
 
-private const val ON_SHELF = 15
-
 private val shelfOrder = listOf(
     WatchStatus.WATCHING,
     WatchStatus.PLAN_TO_WATCH,
@@ -95,6 +86,8 @@ private val shelfOrder = listOf(
     WatchStatus.ON_HOLD,
     WatchStatus.DROPPED,
 )
+
+private const val EDGE = 16
 
 @Composable
 fun LibraryScreen(
@@ -107,27 +100,21 @@ fun LibraryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    val openStatus = state.filter.statuses.singleOrNull()
     val filters = activeFilterCount(state.filter)
     val errorText = appErrorText(state.error)
+    val fontScale = LocalDensity.current.fontScale
+    // Names on standing tapes have little room, so large letters start with the list.
+    val asList = state.asList ?: (fontScale > 1.3f)
+    val list = rememberLazyListState()
+    OnTabAgain { list.animateScrollToItem(0) }
 
-    val grid = rememberLazyGridState()
-    OnTabAgain { if (openStatus != null) viewModel.showStatus(null) else grid.animateScrollToItem(0) }
-
-    BackHandler(enabled = searching || openStatus != null) {
-        if (searching) {
-            searching = false
-            viewModel.setQuery("")
-        } else {
-            viewModel.showStatus(null)
-        }
+    BackHandler(enabled = searching) {
+        searching = false
+        viewModel.setQuery("")
     }
 
     Column(Modifier.fillMaxSize()) {
-        PageHeader(
-            title = openStatus?.let { watchStatusLabel(it) } ?: stringResource(R.string.library_title),
-            onBack = if (openStatus != null) ({ viewModel.showStatus(null) }) else null,
-        ) {
+        PageHeader(title = stringResource(R.string.library_title)) {
             RoundButton(
                 icon = Icons.Rounded.Search,
                 description = stringResource(R.string.search_library),
@@ -165,31 +152,13 @@ fun LibraryScreen(
                 onValueChange = viewModel::setQuery,
                 placeholder = stringResource(R.string.search_library),
                 modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .padding(horizontal = EDGE.dp, vertical = 4.dp)
                     .focusRequester(focus),
             )
         }
-        if (state.allEntries.isNotEmpty()) {
-            PillRow {
-                item {
-                    ChoicePill(
-                        label = stringResource(R.string.all),
-                        selected = state.filter.types.isEmpty(),
-                        onClick = { viewModel.setTypes(emptySet()) },
-                    )
-                }
-                items(categoryOrder) { category ->
-                    ChoicePill(
-                        label = categoryLabel(category),
-                        selected = state.category == category,
-                        onClick = { viewModel.setTypes(category.types) },
-                    )
-                }
-            }
-        }
 
         when {
-            state.loading -> LoadingPosters(rows = 4, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            state.loading -> LoadingRows()
             state.allEntries.isEmpty() -> EmptyState(
                 icon = Icons.Rounded.Explore,
                 title = stringResource(R.string.empty_library_title),
@@ -204,24 +173,40 @@ fun LibraryScreen(
                 actionLabel = stringResource(R.string.clear_filters),
                 onAction = viewModel::clearAll,
             )
-            state.shelves -> StatusShelves(
-                entries = state.entries,
-                onOpenMedia = onOpenMedia,
-                onOpenStatus = viewModel::showStatus,
-            )
-            else -> LazyVerticalGrid(
-                state = grid,
-                columns = GridCells.Adaptive(minSize = PosterMinWidth),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                items(state.entries, key = { it.media.id }) { entry ->
-                    MediaCard(
-                        entry = entry,
-                        onClick = { onOpenMedia(entry.media.id) },
-                        subtitle = if (openStatus == null) watchStatusLabel(entry.status) else shelfNote(entry),
-                    )
+            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                val scale = fontScale.coerceIn(1f, 1.5f)
+                val wide = ((maxWidth.value - 2 * EDGE) / scale).toInt()
+                val byStatus = remember(state.entries) { state.entries.groupBy { it.status } }
+                val lines = remember(byStatus, wide) { byStatus.mapValues { (_, tapes) -> shelfLines(tapes, wide, SHELF_GAP, ::tapeWidth) } }
+                LazyColumn(state = list, contentPadding = PaddingValues(start = EDGE.dp, end = EDGE.dp, bottom = 24.dp)) {
+                    item(key = "views") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TwoViews(
+                                first = stringResource(R.string.shelf_tapes),
+                                second = stringResource(R.string.shelf_list),
+                                isSecond = asList,
+                                onSecond = viewModel::showAsList,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (filters > 0) {
+                                TextButton(onClick = viewModel::clearFilters) { Text(stringResource(R.string.clear_filters)) }
+                            }
+                        }
+                    }
+                    shelfOrder.forEach { status ->
+                        val titles = byStatus[status].orEmpty()
+                        if (titles.isEmpty()) return@forEach
+                        item(key = status.name) { BlockTitle(watchStatusLabel(status), note = formatNumber(titles.size)) }
+                        if (asList) {
+                            items(titles, key = { it.media.id }) { entry ->
+                                ShelfRow(entry, shelfNote(entry), onOpen = { onOpenMedia(entry.media.id) }, modifier = Modifier.animateItem().padding(bottom = 3.dp))
+                            }
+                        } else {
+                            items(lines.getValue(status), key = { line -> "line_${line.first().media.id}" }) { line ->
+                                ShelfLine(line, scale, note = { shelfNote(it) }, onOpen = onOpenMedia, modifier = Modifier.padding(bottom = 14.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -232,73 +217,11 @@ fun LibraryScreen(
             state = state,
             onDismiss = { showFilters = false },
             onSort = viewModel::setSort,
+            onStatuses = viewModel::setStatuses,
             onTypes = viewModel::setTypes,
             onGenres = viewModel::setGenres,
             onRating = viewModel::setMinimumRating,
             onClear = viewModel::clearFilters,
-        )
-    }
-}
-
-@Composable
-private fun StatusShelves(
-    entries: List<LibraryEntry>,
-    onOpenMedia: (Long) -> Unit,
-    onOpenStatus: (WatchStatus) -> Unit,
-) {
-    val byStatus = remember(entries) { entries.groupBy { it.status } }
-    val list = rememberLazyListState()
-    OnTabAgain { list.animateScrollToItem(0) }
-    LazyColumn(state = list, contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
-        shelfOrder.forEach { status ->
-            val titles = byStatus[status].orEmpty()
-            if (titles.isEmpty()) return@forEach
-            item(key = status.name) {
-                val wide = status == WatchStatus.WATCHING
-                Column(Modifier.padding(bottom = 20.dp)) {
-                    ShelfHeader(status = status, count = titles.size, onClick = { onOpenStatus(status) })
-                    Shelf {
-                        items(titles.take(ON_SHELF), key = { it.media.id }) { entry ->
-                            MediaCard(
-                                entry = entry,
-                                onClick = { onOpenMedia(entry.media.id) },
-                                subtitle = shelfNote(entry),
-                                modifier = Modifier.width(if (wide) 148.dp else 112.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShelfHeader(status: WatchStatus, count: Int, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = watchStatusLabel(status),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = formatNumber(count),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(R.string.view_all),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -322,6 +245,7 @@ private fun FilterSheet(
     state: LibraryUiState,
     onDismiss: () -> Unit,
     onSort: (LibrarySort) -> Unit,
+    onStatuses: (Set<WatchStatus>) -> Unit,
     onTypes: (Set<MediaType>) -> Unit,
     onGenres: (Set<String>) -> Unit,
     onRating: (Double?) -> Unit,
@@ -337,11 +261,27 @@ private fun FilterSheet(
             Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
         ) {
             FilterGroup(stringResource(R.string.sort)) {
                 LibrarySort.entries.forEach { sort ->
                     ChoicePill(sortLabel(sort), selected = sort == state.sort, onClick = { onSort(sort) })
+                }
+            }
+            FilterGroup(stringResource(R.string.shelf_kind)) {
+                ChoicePill(stringResource(R.string.all), selected = filter.types.isEmpty(), onClick = { onTypes(emptySet()) })
+                categoryOrder.forEach { category ->
+                    ChoicePill(categoryLabel(category), selected = state.category == category, onClick = { onTypes(category.types) })
+                }
+            }
+            FilterGroup(stringResource(R.string.shelf_status)) {
+                shelfOrder.forEach { status ->
+                    ChoicePill(
+                        label = watchStatusLabel(status),
+                        selected = status in filter.statuses,
+                        onClick = { onStatuses(filter.statuses.toggle(status)) },
+                        role = Role.Checkbox,
+                    )
                 }
             }
             FilterGroup(stringResource(R.string.filter_types)) {
@@ -387,14 +327,14 @@ private fun FilterSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (activeFilterCount(filter) > 0) {
                 TextButton(onClick = onClear) { Text(stringResource(R.string.clear_filters)) }
                 Spacer(Modifier.width(8.dp))
             }
-            Button(
+            MainButton(
                 onClick = onDismiss,
                 modifier = Modifier
                     .weight(1f)
@@ -434,4 +374,4 @@ private fun sortLabel(sort: LibrarySort): String = stringResource(
 )
 
 private fun activeFilterCount(filter: LibraryFilter): Int =
-    listOf(filter.types.isNotEmpty(), filter.genres.isNotEmpty(), filter.minimumRating != null).count { it }
+    listOf(filter.types.isNotEmpty(), filter.statuses.isNotEmpty(), filter.genres.isNotEmpty(), filter.minimumRating != null).count { it }

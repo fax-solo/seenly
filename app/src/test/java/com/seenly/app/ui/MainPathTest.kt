@@ -63,17 +63,17 @@ class MainPathTest {
         search("Harbour")
         tap(hasText("Harbour Lights"))
         // The search knows only the year; the details know the day. Specials are not counted.
-        see(hasText("Mar 5, 2021"))
+        see(hasText("TV series · Mar 5, 2021"))
         see(hasText("2 episodes"))
         tap(hasText("Add to library"))
 
-        tap(hasText("Mark as seen"))
+        tap(hasText("Seen episode 1"))
         see(hasText("Episodes marked as seen: 1"))
         assertEquals(1 to WatchStatus.WATCHING, progress())
 
         tap(hasText("Undo"))
         compose.waitUntil(WAIT) { progress().first == 0 }
-        see(hasText("Mark as seen"))
+        see(hasText("Seen episode 1"))
     }
 
     @Test
@@ -82,14 +82,14 @@ class MainPathTest {
         tap(hasText("Harbour Lights"))
         tap(hasText("Add to library"))
         repeat(2) { seen ->
-            tap(hasText("Mark as seen"))
+            tap(hasText("Seen episode ${seen + 1}"))
             compose.waitUntil(WAIT) { progress().first == seen + 1 }
         }
         assertEquals(2 to WatchStatus.COMPLETED, progress())
     }
 
     private fun search(text: String) {
-        tap(hasText("Discover"))
+        tap(hasText("Find"))
         see(hasSetTextAction())
         compose.onNode(hasSetTextAction()).performTextInput(text)
         compose.onNode(hasSetTextAction()).performImeAction()

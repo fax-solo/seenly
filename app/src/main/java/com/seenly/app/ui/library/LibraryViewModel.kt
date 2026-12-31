@@ -25,13 +25,10 @@ data class LibraryUiState(
     val genres: List<String> = emptyList(),
     val filter: LibraryFilter = LibraryFilter(),
     val sort: LibrarySort = LibrarySort.RECENTLY_ADDED,
+    /** Null until it was chosen. */
+    val asList: Boolean? = null,
     val error: AppError? = null,
 ) {
-    /** Shelves while browsing; one grid as soon as something narrower is asked for. */
-    val shelves: Boolean
-        get() = filter.query.isBlank() && filter.statuses.isEmpty() && filter.genres.isEmpty() &&
-            filter.minimumRating == null
-
     val category: MediaCategory?
         get() = MediaCategory.entries.firstOrNull { it.types == filter.types }
 }
@@ -50,6 +47,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         container.settingsRepository.settings,
         filter,
     ) { library, genres, settings, activeFilter ->
+        container.tapes.learn(library.map { it.media.title to (it.media.posterUrl ?: it.media.backdropUrl) })
         LibraryUiState(
             loading = false,
             allEntries = library,
@@ -57,6 +55,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             genres = genres,
             filter = activeFilter,
             sort = settings.defaultLibrarySort,
+            asList = settings.shelfAsList,
         )
     }.catch { failure ->
         emit(
@@ -75,9 +74,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         filter.value = filter.value.copy(query = query)
     }
 
-    /** Opens one status as a full grid, or goes back to the shelves. */
-    fun showStatus(status: WatchStatus?) {
-        filter.value = filter.value.copy(statuses = setOfNotNull(status))
+    fun setStatuses(statuses: Set<WatchStatus>) {
+        filter.value = filter.value.copy(statuses = statuses)
+    }
+
+    fun showAsList(list: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setShelfAsList(list) }
     }
 
     fun setSort(sort: LibrarySort) {
@@ -99,7 +101,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearFilters() {
-        filter.value = LibraryFilter(query = filter.value.query, statuses = filter.value.statuses)
+        filter.value = LibraryFilter(query = filter.value.query)
     }
 
     fun clearAll() {

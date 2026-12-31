@@ -44,11 +44,11 @@ import com.seenly.app.domain.model.LibrarySort
 import com.seenly.app.domain.model.ThemeMode
 import com.seenly.app.notifications.NotificationScheduler
 import com.seenly.app.ui.appLocale
+import com.seenly.app.ui.components.BlockTitle
 import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.ChoiceRow
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.QuietButton
-import com.seenly.app.ui.components.SectionHeader
 import com.seenly.app.ui.components.SwitchRow
 import com.seenly.app.ui.seenlyViewModel
 import kotlin.math.roundToInt
@@ -85,210 +85,209 @@ fun SettingsScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp),
-    ) {
-        item {
-            PageHeader(
-                title = stringResource(R.string.settings_title),
-                subtitle = stringResource(R.string.settings_subtitle),
-                onBack = onBack,
-            )
-        }
-
-        item {
-            SettingsCard(title = stringResource(R.string.settings_appearance)) {
-                Text(
-                    text = stringResource(R.string.settings_theme),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                FlowRow(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        ChoicePill(
-                            label = themeLabel(mode),
-                            selected = settings.themeMode == mode,
-                            onClick = { viewModel.setTheme(mode) },
-                        )
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(
+            title = stringResource(R.string.settings_title),
+            subtitle = stringResource(R.string.settings_subtitle),
+            onBack = onBack,
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+        ) {
+            item {
+                SettingsCard(title = stringResource(R.string.settings_appearance)) {
+                    Text(
+                        text = stringResource(R.string.settings_theme),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    FlowRow(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            ChoicePill(
+                                label = themeLabel(mode),
+                                selected = settings.themeMode == mode,
+                                onClick = { viewModel.setTheme(mode) },
+                            )
+                        }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.settings_language),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                FlowRow(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppLanguage.entries.forEach { language ->
-                        ChoicePill(
-                            label = languageLabel(language),
-                            selected = settings.language == language,
-                            onClick = { viewModel.setLanguage(language) },
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            SettingsCard(title = stringResource(R.string.settings_library)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_default_sort),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            text = sortLabel(settings.defaultLibrarySort),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    QuietButton(onClick = { showSortDialog = true }) {
-                        Text(stringResource(R.string.change))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.settings_language),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    FlowRow(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppLanguage.entries.forEach { language ->
+                            ChoicePill(
+                                label = languageLabel(language),
+                                selected = settings.language == language,
+                                onClick = { viewModel.setLanguage(language) },
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        item {
-            SettingsCard(title = stringResource(R.string.settings_notifications)) {
-                Text(
-                    text = stringResource(R.string.settings_notifications_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SwitchRow(
-                    label = stringResource(R.string.settings_notify_upcoming),
-                    checked = settings.notifications.upcomingEpisodes,
-                    onChange = { checked ->
-                        viewModel.setNotifications(
-                            settings.notifications.copy(upcomingEpisodes = checked),
-                        )
-                        if (checked) requestNotificationPermissionIfNeeded()
-                    },
-                )
-                SwitchRow(
-                    label = stringResource(R.string.settings_notify_progress),
-                    checked = settings.notifications.progressReminders,
-                    onChange = { checked ->
-                        viewModel.setNotifications(
-                            settings.notifications.copy(progressReminders = checked),
-                        )
-                        if (checked) requestNotificationPermissionIfNeeded()
-                    },
-                )
-                SwitchRow(
-                    label = stringResource(R.string.settings_notify_weekly),
-                    checked = settings.notifications.weeklySummary,
-                    onChange = { checked ->
-                        viewModel.setNotifications(
-                            settings.notifications.copy(weeklySummary = checked),
-                        )
-                        if (checked) requestNotificationPermissionIfNeeded()
-                    },
-                )
-                SwitchRow(
-                    label = stringResource(R.string.settings_notify_completion),
-                    checked = settings.notifications.seriesCompletion,
-                    onChange = { checked ->
-                        viewModel.setNotifications(
-                            settings.notifications.copy(seriesCompletion = checked),
-                        )
-                        if (checked) requestNotificationPermissionIfNeeded()
-                    },
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(
-                        R.string.settings_reminder_hour,
-                        formatHour(settings.notifications.reminderHour),
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Slider(
-                    value = settings.notifications.reminderHour.toFloat(),
-                    onValueChange = { value ->
-                        viewModel.setNotifications(
-                            settings.notifications.copy(reminderHour = value.roundToInt().coerceIn(0, 23)),
-                        )
-                    },
-                    valueRange = 0f..23f,
-                    steps = 22,
-                )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.settings_stale_days,
-                        settings.notifications.staleAfterDays,
-                        settings.notifications.staleAfterDays,
-                    ),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Slider(
-                    value = settings.notifications.staleAfterDays.toFloat(),
-                    onValueChange = { value ->
-                        viewModel.setNotifications(
-                            settings.notifications.copy(
-                                staleAfterDays = value.roundToInt().coerceIn(3, 30),
-                            ),
-                        )
-                    },
-                    valueRange = 3f..30f,
-                    steps = 26,
-                )
-                Text(
-                    text = stringResource(R.string.settings_notification_permission_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            item {
+                SettingsCard(title = stringResource(R.string.settings_library)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_default_sort),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = sortLabel(settings.defaultLibrarySort),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        QuietButton(onClick = { showSortDialog = true }) {
+                            Text(stringResource(R.string.change))
+                        }
+                    }
+                }
             }
-        }
 
-        item {
-            SettingsCard(title = stringResource(R.string.settings_home_sections)) {
-                HomeSectionKey.onHome.forEach { section ->
+            item {
+                SettingsCard(title = stringResource(R.string.settings_notifications)) {
+                    Text(
+                        text = stringResource(R.string.settings_notifications_description),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     SwitchRow(
-                        label = homeSectionLabel(section),
-                        checked = section in settings.homeSections,
-                        onChange = { enabled -> viewModel.setHomeSection(section, enabled) },
+                        label = stringResource(R.string.settings_notify_upcoming),
+                        checked = settings.notifications.upcomingEpisodes,
+                        onChange = { checked ->
+                            viewModel.setNotifications(
+                                settings.notifications.copy(upcomingEpisodes = checked),
+                            )
+                            if (checked) requestNotificationPermissionIfNeeded()
+                        },
+                    )
+                    SwitchRow(
+                        label = stringResource(R.string.settings_notify_progress),
+                        checked = settings.notifications.progressReminders,
+                        onChange = { checked ->
+                            viewModel.setNotifications(
+                                settings.notifications.copy(progressReminders = checked),
+                            )
+                            if (checked) requestNotificationPermissionIfNeeded()
+                        },
+                    )
+                    SwitchRow(
+                        label = stringResource(R.string.settings_notify_weekly),
+                        checked = settings.notifications.weeklySummary,
+                        onChange = { checked ->
+                            viewModel.setNotifications(
+                                settings.notifications.copy(weeklySummary = checked),
+                            )
+                            if (checked) requestNotificationPermissionIfNeeded()
+                        },
+                    )
+                    SwitchRow(
+                        label = stringResource(R.string.settings_notify_completion),
+                        checked = settings.notifications.seriesCompletion,
+                        onChange = { checked ->
+                            viewModel.setNotifications(
+                                settings.notifications.copy(seriesCompletion = checked),
+                            )
+                            if (checked) requestNotificationPermissionIfNeeded()
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.settings_reminder_hour,
+                            formatHour(settings.notifications.reminderHour),
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Slider(
+                        value = settings.notifications.reminderHour.toFloat(),
+                        onValueChange = { value ->
+                            viewModel.setNotifications(
+                                settings.notifications.copy(reminderHour = value.roundToInt().coerceIn(0, 23)),
+                            )
+                        },
+                        valueRange = 0f..23f,
+                        steps = 22,
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.settings_stale_days,
+                            settings.notifications.staleAfterDays,
+                            settings.notifications.staleAfterDays,
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Slider(
+                        value = settings.notifications.staleAfterDays.toFloat(),
+                        onValueChange = { value ->
+                            viewModel.setNotifications(
+                                settings.notifications.copy(
+                                    staleAfterDays = value.roundToInt().coerceIn(3, 30),
+                                ),
+                            )
+                        },
+                        valueRange = 3f..30f,
+                        steps = 26,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_notification_permission_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-        }
 
-        item {
-            SettingsCard(title = stringResource(R.string.settings_privacy)) {
-                Text(
-                    text = stringResource(R.string.settings_privacy_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                QuietButton(onClick = onOpenBackup) {
-                    Text(stringResource(R.string.settings_open_backup))
+            item {
+                SettingsCard(title = stringResource(R.string.settings_home_sections)) {
+                    HomeSectionKey.onHome.forEach { section ->
+                        SwitchRow(
+                            label = homeSectionLabel(section),
+                            checked = section in settings.homeSections,
+                            onChange = { enabled -> viewModel.setHomeSection(section, enabled) },
+                        )
+                    }
                 }
             }
-        }
 
-        item {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_version, state.versionName),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.settings_attribution),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            item {
+                SettingsCard(title = stringResource(R.string.settings_privacy)) {
+                    Text(
+                        text = stringResource(R.string.settings_privacy_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    QuietButton(onClick = onOpenBackup) {
+                        Text(stringResource(R.string.settings_open_backup))
+                    }
+                }
+            }
+
+            item {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_version, state.versionName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_attribution),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -322,8 +321,8 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-        SectionHeader(title = title, margin = 0.dp)
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+        BlockTitle(title)
         content()
     }
 }

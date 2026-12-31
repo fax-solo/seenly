@@ -1,5 +1,6 @@
 package com.seenly.app.ui.goals
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,10 +38,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,13 +59,16 @@ import com.seenly.app.ui.components.ConfirmDialog
 import com.seenly.app.ui.components.EmptyState
 import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.components.LoadingRows
+import com.seenly.app.ui.components.MainButton
 import com.seenly.app.ui.components.PageHeader
-import com.seenly.app.ui.components.ProgressLine
 import com.seenly.app.ui.components.RoundButton
-import com.seenly.app.ui.components.SurfaceCard
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.formatNumber
 import com.seenly.app.ui.seenlyViewModel
+import com.seenly.app.ui.tapes.Tape
+import com.seenly.app.ui.tapes.filled
+import com.seenly.app.ui.theme.Ink
+import com.seenly.app.ui.theme.snug
 import kotlinx.coroutines.flow.take
 
 @Composable
@@ -101,11 +107,11 @@ fun GoalsScreen(
                 onAction = { creating = true },
             )
             else -> LazyColumn(
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(state.goals, key = { it.goal.id }) { progress ->
-                    GoalCard(
+                    GoalTape(
                         progress = progress,
                         onEdit = { editing = progress },
                         onDelete = { deleting = progress },
@@ -145,71 +151,48 @@ fun GoalsScreen(
     }
 }
 
+/** A goal is a tape too: it fills as you get closer. */
 @Composable
-private fun GoalCard(
+private fun GoalTape(
     progress: GoalProgress,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    SurfaceCard(
+    val tape = Tape.entries[progress.goal.metric.ordinal * 2 % Tape.entries.size]
+    val typography = MaterialTheme.typography
+    val reached = progress.current >= progress.goal.target
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit),
+            .clip(MaterialTheme.shapes.medium)
+            .background(tape.pale)
+            .filled({ progress.fraction }, tape.strong)
+            .clickable(onClickLabel = stringResource(R.string.edit_goal), onClick = onEdit)
+            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = goalTypeLabel(progress.goal.type),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = goalMetricLabel(progress.goal.metric),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = stringResource(R.string.delete_goal),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text("${goalTypeLabel(progress.goal.type)} · ${goalMetricLabel(progress.goal.metric)}", style = typography.titleMedium, color = Ink)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = formatNumber(progress.current),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Text(formatNumber(progress.current), style = typography.displaySmall, color = Ink, modifier = Modifier.snug(typography.displaySmall))
                 Text(
                     text = " / ${formatNumber(progress.goal.target)} ${goalUnitLabel(progress.goal.metric)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = Ink,
                 )
             }
-            Spacer(Modifier.height(6.dp))
-            ProgressLine(progress.fraction)
-            Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(
-                    R.string.goal_period,
-                    progress.periodStart.formatMedium(),
-                    progress.periodEnd.formatMedium(),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = listOfNotNull(
+                    stringResource(R.string.goal_period, progress.periodStart.formatMedium(), progress.periodEnd.formatMedium()),
+                    stringResource(R.string.goal_reached).takeIf { reached },
+                ).joinToString("\n"),
+                style = typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = Ink,
             )
-            if (progress.current >= progress.goal.target) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.goal_reached),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete_goal), tint = Ink, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -279,7 +262,7 @@ private fun GoalEditorDialog(
             }
         },
         confirmButton = {
-            Button(
+            MainButton(
                 onClick = { onSave(type, metric, target.toIntOrNull() ?: 0) },
                 enabled = (target.toIntOrNull() ?: 0) > 0,
             ) { Text(stringResource(R.string.save)) }
@@ -310,7 +293,7 @@ internal fun goalMetricLabel(metric: GoalMetric): String = stringResource(
 )
 
 @Composable
-private fun goalUnitLabel(metric: GoalMetric): String = stringResource(
+internal fun goalUnitLabel(metric: GoalMetric): String = stringResource(
     when (metric) {
         GoalMetric.EPISODES -> R.string.goal_unit_episodes
         GoalMetric.MOVIES -> R.string.goal_unit_movies

@@ -2,18 +2,34 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>Seenly</title><link rel="stylesheet" href="popup.css"></head>
 <body>
-  <header><img src="icons/48.png" alt="" width="24" height="24"><b>Seenly</b></header>
-  <div id="access" hidden><p>Seenly needs permission to see videos on the sites you visit.</p><button id="grant" class="primary">Allow access</button></div>
-  <section id="now" aria-live="polite"><p class="muted">Checking…</p></section>
-  <div>
-    <h2 id="seen-title">Seen</h2>
-    <p id="none" class="muted">What you watch to the end is kept here, in this browser only.</p>
+  <header>
+    <img src="icons/48.png" alt="" width="30" height="30"><b>Seenly</b>
+    <label>Track <input type="checkbox" id="tracking"></label>
+  </header>
+  <section id="access" class="card" hidden><p>Seenly needs permission to see videos on the sites you visit.</p><button id="grant">Allow access</button></section>
+  <section id="now" aria-live="polite"><p class="quiet">Checking…</p></section>
+  <section id="join" class="yellow" hidden>
+    <h2>Link to your phone</h2>
+    <p>In the Seenly app: Diary, the person button, then “Link a browser”. Type the code:</p>
+    <form id="join-form">
+      <input id="code" type="text" maxlength="12" placeholder="XXXX-XXXX" aria-label="Code from the phone" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="join-button">Link</button>
+    </form>
+    <p id="join-error" class="problem" role="alert" hidden></p>
+    <p class="small">Linking sends the title, season, episode, length and time of everything in your Seen list, and of what you finish later, and whether it was on an anime site, to your Seenly account. Never which site it was.</p>
+  </section>
+  <section>
+    <div class="line"><h2>Seen</h2><span id="count" class="quiet"></span></div>
+    <p id="none" class="quiet">What you watch to the end is kept here, in this browser only.</p>
     <ul id="seen"></ul>
-    <button id="more" class="quiet" hidden>Show more</button>
-  </div>
-  <details id="ignored-box" hidden><summary>Not a series or film</summary><ul id="ignored"></ul></details>
-  <label><input type="checkbox" id="tracking"> Track what I watch</label>
-  <label id="site-row" hidden><input type="checkbox" id="site"> <span>Track <b id="host"></b></span></label>
+    <button id="more" class="dark" hidden>Show more</button>
+  </section>
+  <section id="linked" class="card line" hidden>
+    <div><p id="linked-name" class="name"></p><p id="linked-state" class="quiet" aria-live="polite"></p><button id="again" class="text" hidden>Try again</button></div>
+    <button id="unlink" class="text">Unlink</button>
+  </section>
+  <details id="ignored-box" hidden><summary>Ignored</summary><ul id="ignored"></ul></details>
+  <label id="site-row" class="card line" hidden><span>Track on <b id="host"></b></span><input type="checkbox" id="site"></label>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

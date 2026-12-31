@@ -13,6 +13,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -83,6 +84,21 @@ fun formatNumber(value: Long): String =
 @Composable
 fun LocalDate.weekdayNameShort(): String =
     dayOfWeek.getDisplayName(TextStyle.SHORT, appLocale())
+
+/** When something comes: "Tomorrow", then the day of the week, then "In 12 days", then the date. */
+@Composable
+fun LocalDate.formatComing(today: LocalDate): String {
+    val days = ChronoUnit.DAYS.between(today, this)
+    val locale = appLocale()
+    val format = RelativeDateTimeFormatter.getInstance(locale)
+    return when (days) {
+        0L -> format.format(Direction.THIS, AbsoluteUnit.DAY)
+        1L -> format.format(Direction.NEXT, AbsoluteUnit.DAY)
+        in 2L..6L -> dayOfWeek.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+        in 7L..30L -> format.format(days.toDouble(), Direction.NEXT, RelativeUnit.DAYS)
+        else -> formatMedium()
+    }.replaceFirstChar { it.titlecase(locale) }
+}
 
 /** "5 minutes ago", in the language of the app rather than that of the phone. */
 @Composable

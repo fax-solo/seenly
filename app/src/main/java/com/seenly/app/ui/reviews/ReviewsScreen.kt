@@ -26,8 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +41,8 @@ import com.seenly.app.ui.components.PosterImage
 import com.seenly.app.ui.components.RatingStars
 import com.seenly.app.ui.formatMedium
 import com.seenly.app.ui.seenlyViewModel
+import com.seenly.app.ui.tapes.tapeColors
+import com.seenly.app.ui.theme.Ink
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,33 +72,33 @@ fun ReviewsScreen(
     val reviews by viewModel.state.collectAsStateWithLifecycle()
     val revealed = remember { mutableStateMapOf<Long, Boolean>() }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        item {
-            PageHeader(
-                title = stringResource(R.string.reviews_title),
-                subtitle = stringResource(R.string.reviews_subtitle),
-                onBack = onBack,
-            )
-        }
-        if (reviews.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.RateReview,
-                    title = stringResource(R.string.reviews_empty_title),
-                    message = stringResource(R.string.reviews_empty_message),
-                )
-            }
-        } else {
-            items(reviews, key = { it.media.id }) { entry ->
-                ReviewCard(
-                    entry = entry,
-                    revealed = revealed[entry.media.id] == true,
-                    onReveal = { revealed[entry.media.id] = true },
-                    onClick = { onOpenMedia(entry.media.id) },
-                )
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(
+            title = stringResource(R.string.reviews_title),
+            subtitle = stringResource(R.string.reviews_subtitle),
+            onBack = onBack,
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            if (reviews.isEmpty()) {
+                item {
+                    EmptyState(
+                        icon = Icons.Rounded.RateReview,
+                        title = stringResource(R.string.reviews_empty_title),
+                        message = stringResource(R.string.reviews_empty_message),
+                    )
+                }
+            } else {
+                items(reviews, key = { it.media.id }) { entry ->
+                    ReviewCard(
+                        entry = entry,
+                        revealed = revealed[entry.media.id] == true,
+                        onReveal = { revealed[entry.media.id] = true },
+                        onClick = { onOpenMedia(entry.media.id) },
+                    )
+                }
             }
         }
     }
@@ -110,13 +112,15 @@ private fun ReviewCard(
     onClick: () -> Unit,
 ) {
     val media = entry.media
+    val colors = tapeColors(media.title)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 5.dp)
+            .padding(horizontal = 16.dp, vertical = 3.dp)
             .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
+        color = colors.pale,
+        contentColor = Ink,
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(Modifier.padding(12.dp)) {
             PosterImage(
@@ -146,7 +150,7 @@ private fun ReviewCard(
                                 .formatMedium(),
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Ink,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
@@ -154,10 +158,10 @@ private fun ReviewCard(
                     Text(
                         text = stringResource(R.string.details_spoiler_warning),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Ink,
                     )
                     TextButton(onClick = onReveal) {
-                        Text(stringResource(R.string.details_show_spoiler))
+                        Text(stringResource(R.string.details_show_spoiler), color = Ink)
                     }
                 } else {
                     Text(

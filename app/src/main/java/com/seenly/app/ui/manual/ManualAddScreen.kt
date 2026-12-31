@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,7 @@ import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ChoicePill
 import com.seenly.app.ui.components.DatePickerModal
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.MainButton
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.components.QuietButton
 import com.seenly.app.ui.components.mediaTypeLabel
@@ -96,7 +96,7 @@ fun ManualAddScreen(
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    Button(
+                    MainButton(
                         onClick = {
                             viewModel.save(
                                 title = title,
@@ -120,7 +120,7 @@ fun ManualAddScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (errorText != null) {

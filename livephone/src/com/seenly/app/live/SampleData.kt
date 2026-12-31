@@ -78,6 +78,11 @@ internal suspend fun AppContainer.addSampleData() {
     season(severance, 1, 9).forEachIndexed { index, id -> watchRepository.markEpisodeWatched(id, today.minusDays(6L + index)) }
     season(severance, 2, 10)
     watchRepository.setStatus(severance, WatchStatus.ON_HOLD)
+    // Nothing to watch until its next episode is out, and without a picture.
+    val waiting = database.mediaDao().insert(
+        MediaEntity(type = "TV_SERIES", title = "Harbour Lights", totalSeasons = 1, metadataUpdatedAt = now, addedAt = now - 50, lastModifiedAt = now, ratingsUpdatedAt = now),
+    )
+    season(waiting, 1, 8, today.minusWeeks(2).plusDays(3)).take(2).forEach { watchRepository.markEpisodeWatched(it, today.minusDays(2)) }
     goalsRepository.saveGoal(GoalType.MONTHLY, GoalMetric.EPISODES, 60)
     goalsRepository.saveGoal(GoalType.YEARLY, GoalMetric.MOVIES, 20)
 }

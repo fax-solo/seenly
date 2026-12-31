@@ -116,7 +116,7 @@ private fun GroupHeader(group: HistoryGroup, season: Season?, open: Boolean, onC
                 onClick = onClick,
             )
             .heightIn(min = 56.dp)
-            .padding(horizontal = 20.dp, vertical = 6.dp),
+            .padding(horizontal = SIDE, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -144,7 +144,7 @@ private fun HistoryRow(event: WatchEvent, label: String, onEditDate: () -> Unit,
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = SIDE, end = 8.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

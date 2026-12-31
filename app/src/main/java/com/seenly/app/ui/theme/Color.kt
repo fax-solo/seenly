@@ -2,74 +2,44 @@ package com.seenly.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Plum-black and pale-plum grounds with one coral accent. Artwork brings the rest of the colour.
+// The app itself is black and white. All colour comes from the titles: see Tape.
 
-/** Coral fills: the logo, the main action and everything already seen. Same in both themes. */
-val Coral = Color(0xFFFF6A4D)
-
-/** Text and icons on [Coral]. */
-val OnCoral = Color(0xFF2B0A03)
-
-/** Coral light enough for text on dark grounds. */
-val CoralText = Color(0xFFFF8A72)
+/** Text on every tape, and the dark page. */
+val Ink = Color(0xFF101114)
 
 /** Text over artwork, which is always shaded dark, in both themes. */
-val OnArtwork = Color(0xFFF7F1F6)
-val OnArtworkQuiet = Color(0xFFE2D6E1)
-val ArtworkShade = Color(0xFF151216)
+val OnArtwork = Color(0xFFFFFFFF)
+val OnArtworkQuiet = Color(0xFFD9DCE2)
+val ArtworkShade = Ink
 
 // Dark scheme
-val DarkBackground = Color(0xFF151216)
-val DarkOnBackground = Color(0xFFF7F1F6)
-val DarkSurfaceContainerLowest = Color(0xFF100D11)
-val DarkSurfaceContainerLow = Color(0xFF1C171E)
-val DarkSurfaceContainer = Color(0xFF231D26)
-val DarkSurfaceContainerHigh = Color(0xFF322A36)
-val DarkSurfaceContainerHighest = Color(0xFF3B323F)
-val DarkOnSurfaceVariant = Color(0xFFBBAEBD)
-val DarkOutline = Color(0xFF7D6F81)
-val DarkOutlineVariant = Color(0xFF403645)
-val DarkPrimary = Color(0xFFFF6A4D)
-val DarkOnPrimary = Color(0xFF2B0A03)
-val DarkPrimaryContainer = Color(0xFF7A2B1A)
-val DarkOnPrimaryContainer = Color(0xFFFFE3DB)
-val DarkSecondary = Color(0xFFD9CCDB)
-val DarkOnSecondary = Color(0xFF2A222E)
-val DarkSecondaryContainer = Color(0xFF322A36)
-val DarkOnSecondaryContainer = Color(0xFFF7F1F6)
-val DarkTertiary = Color(0xFFBBA7FF)
-val DarkOnTertiary = Color(0xFF25105E)
-val DarkTertiaryContainer = Color(0xFF3D2C7A)
-val DarkOnTertiaryContainer = Color(0xFFE9E1FF)
-val DarkError = Color(0xFFFFA3B5)
-val DarkOnError = Color(0xFF5C0018)
-val DarkErrorContainer = Color(0xFF7D1230)
-val DarkOnErrorContainer = Color(0xFFFFD9E0)
+val DarkBackground = Ink
+val DarkOnBackground = Color(0xFFFFFFFF)
+val DarkSurfaceContainerLowest = Color(0xFF0A0B0D)
+val DarkSurfaceContainerLow = Color(0xFF191B1F)
+val DarkSurfaceContainer = Color(0xFF212329)
+val DarkSurfaceContainerHigh = Color(0xFF2B2E35)
+val DarkSurfaceContainerHighest = Color(0xFF33363E)
+val DarkOnSurfaceVariant = Color(0xFFA9AEB8)
+val DarkOutline = Color(0xFF737884)
+val DarkOutlineVariant = Color(0xFF33363E)
+val DarkError = Color(0xFFFF9C94)
+val DarkOnError = Color(0xFF4A0905)
+val DarkErrorContainer = Color(0xFF6E1B14)
+val DarkOnErrorContainer = Color(0xFFFFDAD6)
 
 // Light scheme
-val LightBackground = Color(0xFFFCF9FC)
-val LightOnBackground = Color(0xFF1D1620)
+val LightBackground = Color(0xFFFFFFFF)
+val LightOnBackground = Ink
 val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val LightSurfaceContainerLow = Color(0xFFF7F2F8)
-val LightSurfaceContainer = Color(0xFFF1EAF2)
-val LightSurfaceContainerHigh = Color(0xFFE4DAE6)
-val LightSurfaceContainerHighest = Color(0xFFDACEDD)
-val LightOnSurfaceVariant = Color(0xFF63576A)
-val LightOutline = Color(0xFF7E7183)
-val LightOutlineVariant = Color(0xFFD9CEDB)
-val LightPrimary = Color(0xFFB8310F)
-val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFFFC9BC)
-val LightOnPrimaryContainer = Color(0xFF3A0B02)
-val LightSecondary = Color(0xFF5C4F61)
-val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFE4DAE6)
-val LightOnSecondaryContainer = Color(0xFF1D1620)
-val LightTertiary = Color(0xFF5B3FD1)
-val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFE6DEFF)
-val LightOnTertiaryContainer = Color(0xFF1D0A5C)
-val LightError = Color(0xFFA8103F)
+val LightSurfaceContainerLow = Color(0xFFF5F6F8)
+val LightSurfaceContainer = Color(0xFFECEEF1)
+val LightSurfaceContainerHigh = Color(0xFFE2E5EA)
+val LightSurfaceContainerHighest = Color(0xFFD5D8DE)
+val LightOnSurfaceVariant = Color(0xFF565A63)
+val LightOutline = Color(0xFF737884)
+val LightOutlineVariant = Color(0xFFD5D8DE)
+val LightError = Color(0xFFB3261E)
 val LightOnError = Color(0xFFFFFFFF)
-val LightErrorContainer = Color(0xFFFFD9E0)
-val LightOnErrorContainer = Color(0xFF40000F)
+val LightErrorContainer = Color(0xFFFFDAD6)
+val LightOnErrorContainer = Color(0xFF410E0B)

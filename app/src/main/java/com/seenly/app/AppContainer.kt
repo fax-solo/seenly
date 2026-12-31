@@ -6,6 +6,7 @@ import androidx.media3.common.Player
 import android.content.Context
 import androidx.core.app.LocaleManagerCompat
 import coil3.ImageLoader
+import com.seenly.app.ui.tapes.TapeBook
 import coil3.disk.DiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
@@ -232,6 +233,8 @@ class AppContainer(
             withoutDetails = database.cloudDao()::withoutDetails,
             clock = clock,
             dispatchers = dispatchers,
+            takeIn = { trackingRepository.takeIn(it) },
+            lookUp = { trackingRepository.retryPending(names = Int.MAX_VALUE) },
         )
     }
 
@@ -270,6 +273,9 @@ class AppContainer(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Which colour each title has. */
+    val tapes: TapeBook by lazy { TapeBook(application, scope) }
 
     /** Called when the app comes to the front, so what was watched on the PC is there. */
     fun syncWithPc() {

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +34,7 @@ import com.seenly.app.R
 import com.seenly.app.domain.model.PcSyncState
 import com.seenly.app.ui.appErrorText
 import com.seenly.app.ui.components.ErrorBanner
+import com.seenly.app.ui.components.MainButton
 import com.seenly.app.ui.components.PageHeader
 import com.seenly.app.ui.formatAgo
 import com.seenly.app.ui.seenlyViewModel
@@ -76,13 +76,13 @@ internal fun PcSyncContent(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 Text(
                     text = stringResource(R.string.sync_intro),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -104,7 +104,7 @@ private fun PairedCard(pairing: PcSyncState, state: PcSyncUiState, onSync: () ->
             Text(
                 text = pairing.pcName?.let { stringResource(R.string.sync_paired_with, it) }
                     ?: stringResource(R.string.sync_paired),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
             )
             pairing.lastSyncAt?.let { at ->
                 Text(
@@ -112,7 +112,7 @@ private fun PairedCard(pairing: PcSyncState, state: PcSyncUiState, onSync: () ->
                         R.string.sync_last,
                         formatAgo(at),
                     ),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -123,7 +123,7 @@ private fun PairedCard(pairing: PcSyncState, state: PcSyncUiState, onSync: () ->
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                Button(onClick = onSync, enabled = !state.working, modifier = Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.sync_now)) }
+                MainButton(onClick = onSync, enabled = !state.working, modifier = Modifier.heightIn(min = 56.dp)) { Text(stringResource(R.string.sync_now)) }
                 TextButton(onClick = onUnpair, enabled = !state.working) { Text(stringResource(R.string.sync_unpair)) }
             }
         }
@@ -167,10 +167,10 @@ private fun PairCard(working: Boolean, onPair: (code: String, address: String) -
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
+                MainButton(
                     onClick = { onPair(code, address) },
                     enabled = !working && code.isNotBlank(),
-                    modifier = Modifier.heightIn(min = 52.dp),
+                    modifier = Modifier.heightIn(min = 56.dp),
                 ) {
                     Text(stringResource(R.string.sync_pair))
                 }

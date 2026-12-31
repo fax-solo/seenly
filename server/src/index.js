@@ -11,8 +11,12 @@ const SESSION_LIFE = 400 * DAY;
 const MAX_REQUEST = 1_000_000, MAX_BODY = 400_000, MAX_PUSH = 200;
 const MAX_ITEMS = 20_000, MAX_BYTES = 32_000_000;
 const PAGE = 200, PAGE_BYTES = 500_000;
+const CODE_LIFE = 10 * MINUTE, CODE_LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // None that look alike.
+const MAX_BROWSERS = 10, MAX_WATCHED = 100, MAX_WAITING = 10_000, MAX_REMEMBERED = 100_000;
 const KINDS = new Set(['title', 'list', 'goal', 'name', 'setting']);
 const KEY = /^[A-Za-z0-9_-]{43}$/; // 32 bytes
+const CODE = new RegExp(`^[${CODE_LETTERS}]{8}$`);
+const WATCHED_ID = /^[A-Za-z0-9-]{8,64}$/;
 const NAME = /^[\p{L}\p{M}\p{N}._-]{3,30}$/u;
 
 class Refusal extends Error {
@@ -56,6 +60,13 @@ async function route(request, env) {
     case 'POST /v1/delete-account': return deleteAccount(await owner(request, db), await read(request), request, db);
     case 'GET /v1/items': return pull(await owner(request, db), url, db);
     case 'POST /v1/items': return push(await owner(request, db), await read(request), db);
+    case 'POST /v1/link-code': return newCode(await owner(request, db), db);
+    case 'POST /v1/link': return link(await read(request), request, db);
+    case 'POST /v1/unlink': return unlink(await browser(request, db), db);
+    case 'POST /v1/remove-browser': return removeBrowser(await owner(request, db), await read(request), db);
+    case 'POST /v1/watched': return handIn(await browser(request, db), await read(request), db);
+    case 'GET /v1/watched': return waiting(await owner(request, db), db);
+    case 'POST /v1/watched-kept': return kept(await owner(request, db), await read(request), db);
     default: return refuse(404, 'not_found');
   }
 }
@@ -98,7 +109,7 @@ async function signIn(body, request, db) {
   return { token: await startSession(db, account.id, body.device), name, created: account.created };
 }
 
-/** A new password with the recovery code. Every phone has to sign in again. */
+/** A new password with the recovery code. Every phone has to sign in again, and browsers link again. */
 async function recover(body, request, db) {
   const name = validName(body.name), login = validKey(body.login), next = validKey(body.newRecovery);
   const account = await checked(db, request, name, 'recovery', validKey(body.recovery));
@@ -106,6 +117,7 @@ async function recover(body, request, db) {
     db.prepare('UPDATE account SET login = ?, recovery = ? WHERE id = ?')
       .bind(await scramble(account.salt, login), await scramble(account.salt, next), account.id),
     db.prepare('DELETE FROM session WHERE account = ?').bind(account.id),
+    ...unlinkAll(db, account.id),
   ]);
   return { token: await startSession(db, account.id, body.device), name, created: account.created };
 }
@@ -116,27 +128,29 @@ async function changePassword(me, body, request, db) {
   await db.batch([
     db.prepare('UPDATE account SET login = ? WHERE id = ?').bind(await scramble(account.salt, next), me.id),
     db.prepare('DELETE FROM session WHERE account = ? AND token <> ?').bind(me.id, me.token),
+    ...unlinkAll(db, me.id),
   ]);
   return {};
 }
 
 async function signOut(me, body, db) {
-  await (body.everywhere === true
-    ? db.prepare('DELETE FROM session WHERE account = ?').bind(me.id)
-    : db.prepare('DELETE FROM session WHERE token = ?').bind(me.token)).run();
+  await db.batch(body.everywhere === true
+    ? [db.prepare('DELETE FROM session WHERE account = ?').bind(me.id), ...unlinkAll(db, me.id)]
+    : [db.prepare('DELETE FROM session WHERE token = ?').bind(me.token)]);
   return {};
 }
 
 async function deleteAccount(me, body, request, db) {
   await checked(db, request, me.name, 'login', validKey(body.login));
-  await db.batch(['item', 'session'].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).bind(me.id))
+  await db.batch(['item', 'session', 'link_code', 'browser', 'watched'].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).bind(me.id))
     .concat(db.prepare('DELETE FROM account WHERE id = ?').bind(me.id)));
   return {};
 }
 
 async function overview(me, db) {
   const { results } = await db.prepare('SELECT device, used, token FROM session WHERE account = ? ORDER BY used DESC LIMIT 50').bind(me.id).all();
-  return { name: me.name, created: me.created, items: me.items, bytes: me.bytes,
+  const browsers = await db.prepare('SELECT id, device, used FROM browser WHERE account = ? ORDER BY id').bind(me.id).all();
+  return { name: me.name, created: me.created, items: me.items, bytes: me.bytes, browsers: browsers.results,
     phones: results.map((s) => ({ device: s.device, used: s.used, here: s.token === me.token })) };
 }
 
@@ -155,20 +169,25 @@ async function checked(db, request, name, field, key) {
 
 async function startSession(db, account, device) {
   const token = random(32), now = Date.now();
-  const label = typeof device === 'string' ? device.replace(/\p{C}/gu, '').trim().slice(0, 60) : '';
   await db.batch([
     db.prepare('DELETE FROM session WHERE used < ?').bind(now - SESSION_LIFE),
     db.prepare('INSERT INTO session (token, account, device, created, used) VALUES (?, ?, ?, ?, ?)')
-      .bind(await sha(token), account, label || 'Phone', now, now),
+      .bind(await sha(token), account, label(device) || 'Phone', now, now),
   ]);
   return token;
 }
 
+const label = (device) => (typeof device === 'string' ? device.replace(/\p{C}/gu, '').trim().slice(0, 60) : '');
+
+/** The scrambled token of whoever is asking. */
+async function bearer(request) {
+  const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1];
+  return token ? sha(token) : refuse(401, 'signed_out');
+}
+
 /** Whoever holds the token. Every other query is limited to this account's id. */
 async function owner(request, db) {
-  const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1];
-  if (!token) refuse(401, 'signed_out');
-  const hash = await sha(token), now = Date.now();
+  const hash = await bearer(request), now = Date.now();
   const me = await db.prepare(
     `SELECT a.id, a.name, a.created, a.seq, a.items, a.bytes, s.token, s.used
      FROM session s JOIN account a ON a.id = s.account WHERE s.token = ?`,
@@ -203,7 +222,9 @@ async function pull(me, url, db) {
   ).bind(me.id, since).all();
   const last = results.at(-1)?.seq ?? me.seq;
   const more = last < me.seq && (await db.prepare('SELECT 1 FROM item WHERE account = ? AND seq > ? LIMIT 1').bind(me.id, last).first()) !== null;
-  return { seq: more ? last : me.seq, more, items: results.map(({ kind, key, body }) => ({ kind, key, body })) };
+  // Saves the phone a question of its own nearly every time.
+  const watched = !more && (await db.prepare('SELECT 1 FROM watched WHERE account = ? AND body IS NOT NULL LIMIT 1').bind(me.id).first()) !== null;
+  return { seq: more ? last : me.seq, more, watched, items: results.map(({ kind, key, body }) => ({ kind, key, body })) };
 }
 
 /** Accepted only from a phone that has seen everything so far; otherwise it pulls first. */
@@ -241,6 +262,110 @@ async function push(me, body, db) {
   ]);
   if (!moved.meta.changes) refuse(409, 'behind'); // Another phone was a moment faster.
   return { seq };
+}
+
+// --- Linked browsers ---
+
+const unlinkAll = (db, account) => ['link_code', 'browser'].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).bind(account));
+
+/** Replaces the code shown before, so only the one on the screen works. */
+async function newCode(me, db) {
+  await count(db, `code:${me.id}`, 30, HOUR);
+  // Bytes that would make some letters likelier than others are thrown away.
+  let code = '';
+  while (code.length < 8) {
+    for (const byte of crypto.getRandomValues(new Uint8Array(16))) {
+      if (byte < 256 - (256 % CODE_LETTERS.length) && code.length < 8) code += CODE_LETTERS[byte % CODE_LETTERS.length];
+    }
+  }
+  const now = Date.now(), until = now + CODE_LIFE;
+  await db.batch([
+    db.prepare('DELETE FROM link_code WHERE account = ? OR until < ?').bind(me.id, now),
+    db.prepare('INSERT INTO link_code (code, account, until) VALUES (?, ?, ?)').bind(await codeHash(code), me.id, until),
+  ]);
+  return { code, seconds: CODE_LIFE / 1000 };
+}
+const codeHash = (code) => sha(`link:${code}`);
+
+/** The browser types the code once and gets a token that can only hand in what was watched. */
+async function link(body, request, db) {
+  const from = await visitor(request);
+  await count(db, `link:${from}`, 10, 15 * MINUTE);
+  const code = typeof body.code === 'string' ? body.code.toUpperCase().replace(/[\s-]/g, '') : '';
+  // Taken out in the same step, so it works once even when typed in two browsers together.
+  const found = CODE.test(code) && await db.prepare('DELETE FROM link_code WHERE code = ? AND until > ? RETURNING account')
+    .bind(await codeHash(code), Date.now()).first();
+  if (!found) refuse(401, 'wrong_code');
+  const token = random(32), now = Date.now();
+  const made = await db.prepare(
+    `INSERT INTO browser (token, account, device, created, used)
+     SELECT ?1, ?2, ?3, ?4, ?4 WHERE (SELECT COUNT(*) FROM browser WHERE account = ?2) < ${MAX_BROWSERS} RETURNING id`,
+  ).bind(await sha(token), found.account, label(body.device) || 'Browser', now).first();
+  if (!made) refuse(403, 'too_many_browsers');
+  await db.prepare('DELETE FROM attempt WHERE who = ?').bind(`link:${from}`).run();
+  const { name } = await db.prepare('SELECT name FROM account WHERE id = ?').bind(found.account).first();
+  return { token, name };
+}
+
+/** The linked browser that is asking. A phone's token does not work here, nor this one there. */
+async function browser(request, db) {
+  const hash = await bearer(request), now = Date.now();
+  const me = await db.prepare('SELECT id, account, used FROM browser WHERE token = ?').bind(hash).first();
+  if (!me) refuse(401, 'unlinked');
+  if (me.used < now - DAY) await db.prepare('UPDATE browser SET used = ? WHERE id = ?').bind(now, me.id).run();
+  return me;
+}
+
+async function unlink(me, db) {
+  await db.prepare('DELETE FROM browser WHERE id = ?').bind(me.id).run();
+  return {};
+}
+
+async function removeBrowser(me, body, db) {
+  if (!Number.isSafeInteger(body.id)) refuse(400, 'invalid');
+  await db.prepare('DELETE FROM browser WHERE id = ? AND account = ?').bind(body.id, me.id).run();
+  return {};
+}
+
+const number = (value, max) => (Number.isSafeInteger(value) && value >= 0 && value <= max ? value : null);
+
+/** Finished episodes and films. Handing the same one in again changes nothing. */
+async function handIn(me, body, db) {
+  const { items } = body, now = Date.now();
+  if (!Array.isArray(items) || !items.length || items.length > MAX_WATCHED) refuse(400, 'invalid');
+  const rows = items.map((item) => {
+    const title = typeof item?.title === 'string' ? item.title.replace(/\p{C}/gu, ' ').trim().slice(0, 200) : '';
+    const at = number(item?.at, now + DAY);
+    if (!title || at === null || typeof item.id !== 'string' || !WATCHED_ID.test(item.id)) refuse(400, 'invalid');
+    const about = { title, season: number(item.season, 999), episode: number(item.episode, 99_999), minutes: number(item.minutes, 1440), anime: item.anime === true, at };
+    return { id: item.id, body: JSON.stringify(about) };
+  });
+  const text = JSON.stringify(rows);
+  const { waiting, all, fresh } = await db.prepare(
+    `SELECT COUNT(body) AS waiting, COUNT(*) AS "all",
+       (SELECT COUNT(*) FROM json_each(?2) j WHERE NOT EXISTS (SELECT 1 FROM watched w WHERE w.account = ?1 AND w.id = j.value ->> 'id')) AS fresh
+     FROM watched WHERE account = ?1`,
+  ).bind(me.account, text).first();
+  if (waiting + fresh > MAX_WAITING || all + fresh > MAX_REMEMBERED) refuse(413, 'account_full');
+  await db.prepare(
+    `INSERT INTO watched (account, id, body) SELECT ?1, j.value ->> 'id', j.value ->> 'body' FROM json_each(?2) j WHERE true
+     ON CONFLICT(account, id) DO NOTHING`,
+  ).bind(me.account, text).run();
+  return {};
+}
+
+/** The oldest that no phone has yet. They stay until the phone says it kept them. */
+async function waiting(me, db) {
+  const { results } = await db.prepare(
+    `SELECT seq, id, body FROM watched WHERE account = ? AND body IS NOT NULL ORDER BY seq LIMIT ${MAX_WATCHED}`,
+  ).bind(me.id).all();
+  return { items: results.map(({ seq, id, body }) => ({ seq, id, ...JSON.parse(body) })) };
+}
+
+async function kept(me, body, db) {
+  if (!Number.isSafeInteger(body.seq)) refuse(400, 'invalid');
+  await db.prepare('UPDATE watched SET body = NULL WHERE account = ? AND seq <= ? AND body IS NOT NULL').bind(me.id, body.seq).run();
+  return {};
 }
 
 // --- Helpers ---

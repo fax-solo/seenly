@@ -1,7 +1,6 @@
 package com.seenly.app.ui.details
 
 import android.app.Application
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -17,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.seenly.app.AppContainer
@@ -68,14 +68,15 @@ class TitlePageTest {
     private fun openTitle(): Long {
         val id = runBlocking { container.catalogRepository.importTitle(ProviderId.CINEMETA, "series/tt0000001").getOrNull()!! }
         openApp()
-        tap(hasText("Library"))
-        tap(hasText("Harbour Lights"))
+        tap(hasText("Shelf"))
+        tap(hasContentDescription("Harbour Lights", substring = true))
         return id
     }
 
     @Test
     fun `episodes show names and dates, and the circle marks up to one`() {
         openTitle()
+        openEpisodes()
         scrollTo(hasText("2 · Tide"))
         see(hasText("Mar 12, 2021", substring = true))
         tap(hasContentDescription("Episode 2 · Tide"))
@@ -93,12 +94,12 @@ class TitlePageTest {
     @Test
     fun `the choice for squares is remembered`() {
         openTitle()
-        scrollTo(hasContentDescription("Show as squares"))
-        tap(hasContentDescription("Show as squares"))
-        see(hasContentDescription("Show as a list"))
+        openEpisodes()
+        tap(hasText("Show as squares"))
+        see(hasText("Show as a list"))
         assertTrue(runBlocking { container.settingsRepository.current().episodeSquares })
         for (row in listOf("1 · Fog", "2 · Tide")) assertEquals(0, compose.onAllNodes(hasText(row)).fetchSemanticsNodes().size)
-        tap(hasContentDescription("Show as a list"))
+        tap(hasText("Show as a list"))
         scrollTo(hasText("1 · Fog"))
         scrollTo(hasText("2 · Tide"))
     }
@@ -110,7 +111,6 @@ class TitlePageTest {
             val first = container.libraryRepository.observeEpisodes(id).first().first { it.title == "Fog" }
             container.watchRepository.markEpisodesWatched(id, listOf(first.id))
         }
-        tap(tab("Activity"))
         scrollTo(hasText("1 viewing", substring = true))
         compose.onAllNodes(hasText("Delete")).fetchSemanticsNodes().let { assertEquals(0, it.size) }
         val more = hasContentDescription("More")
@@ -127,16 +127,30 @@ class TitlePageTest {
 
 
     @Test
-    fun `a series opens on its episodes, a film on what it is about`() {
+    fun `a series shows its seasons and what it is about, a film only the second`() {
         val id = openTitle()
-        for ((name, content) in listOf("About" to "Metadata source", "Activity" to "Your review", "Episodes" to "0 of 3 seen")) {
-            tap(tab(name))
-            see(tab(name) and isSelected())
-            scrollTo(hasText(content, substring = true))
+        for (part in listOf("Seasons", "0 of 3 seen", "All episodes", "Facts", "First shown", "Your review", "Metadata source")) {
+            scrollTo(hasText(part, substring = true))
         }
         runBlocking { container.database.mediaDao().run { update(getById(id)!!.copy(type = "MOVIE")) } }
-        compose.waitUntil(WAIT) { compose.onAllNodes(tab("Episodes")).fetchSemanticsNodes().isEmpty() }
-        see(tab("About") and isSelected())
+        page().performScrollToIndex(0)
+        see(hasText("I watched it"))
+        for (part in listOf("Facts", "Your review")) scrollTo(hasText(part))
+        assertTrue(compose.onAllNodes(hasText("All episodes")).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `the main button marks the next episode, and the back button leaves the episodes first`() {
+        openTitle()
+        tap(hasText("Seen episode 1"))
+        compose.waitUntil(WAIT) { seen() == 1 }
+        see(hasText("Seen episode 2"))
+        // The message with Undo lies over the lower part for a few seconds.
+        compose.waitUntil(WAIT) { compose.onAllNodes(hasText("Undo")).fetchSemanticsNodes().isEmpty() }
+        openEpisodes()
+        see(hasText("1 of 3 seen"))
+        tap(hasContentDescription("Back"))
+        see(hasText("Seen episode 2"))
     }
 
     @Test
@@ -145,7 +159,7 @@ class TitlePageTest {
         val favorite = hasText("Favorite") and hasClickAction()
         tap(favorite)
         see(favorite and isSelected())
-        tap(hasContentDescription("Change status"))
+        tap(hasContentDescription("Change status", substring = true))
         tap(hasText("On hold"))
         compose.waitUntil(WAIT) {
             runBlocking { container.libraryRepository.observeLibrary().first().single { it.media.id == id }.status } == WatchStatus.ON_HOLD
@@ -156,7 +170,7 @@ class TitlePageTest {
     fun `offline Discover says so once, and tries again`() {
         online = false
         openApp()
-        tap(hasText("Discover"))
+        tap(hasText("Find"))
         see(hasText("No internet connection"))
         online = true
         tap(hasText("Try again"))
@@ -205,7 +219,11 @@ class TitlePageTest {
         assertTrue(finished.aroundNext(columns = 1, rows = 10, longerThan = 15).isNotEmpty())
     }
 
-    private fun tab(name: String) = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(name)
+    private fun openEpisodes() {
+        scrollTo(hasText("All episodes"))
+        tap(hasText("All episodes"))
+        see(hasText("Mark season as seen"))
+    }
 
     private fun seen() = runBlocking { container.libraryRepository.observeLibrary().first().single().episodesWatched }
     private fun see(what: SemanticsMatcher) = try {
@@ -231,7 +249,6 @@ class TitlePageTest {
         .let { tallest -> compose.onNode(SemanticsMatcher("the page") { it.id == tallest.id }) }
 
     private fun scrollTo(what: SemanticsMatcher) {
-        see(hasText("Mark as seen"))
         compose.waitUntil(WAIT) { runCatching { page().performScrollToNode(what) }.isSuccess }
     }
 
@@ -247,7 +264,7 @@ class TitlePageTest {
                 {"name":"One","season":1,"number":1,"firstAired":"2023-09-29T00:00:00.000Z"},
                 {"name":"Two","season":1,"number":2,"firstAired":"2023-09-29T00:00:00.000Z"}]}}"""
             url.encodedPath == "/meta/series/tt0000001.json" -> """
-                {"meta":{"id":"tt0000001","type":"series","name":"Harbour Lights","releaseInfo":"2021–","runtime":"45 min","videos":[
+                {"meta":{"id":"tt0000001","type":"series","name":"Harbour Lights","releaseInfo":"2021–","runtime":"45 min","released":"2021-03-05T00:00:00.000Z","genres":["Drama"],"videos":[
                 {"name":"Fog","season":1,"number":1,"firstAired":"2021-03-05T00:00:00.000Z"},
                 {"name":"Tide","season":1,"number":2,"firstAired":"2021-03-12T00:00:00.000Z"},
                 {"name":"Salt","season":1,"number":3,"firstAired":"2021-03-19T00:00:00.000Z"}]}}"""

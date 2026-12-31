@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -21,17 +21,20 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.seenly.app.ui.theme.ArtworkShade
-import com.seenly.app.ui.theme.Coral
 import com.seenly.app.ui.theme.OnArtwork
 
 /** Counts the screens that currently show artwork behind the status bar. */
 class ArtworkAtTop {
     var screens by mutableIntStateOf(0)
+
+    /** Screens that fill the top with the colour of a tape, which needs dark icons in both themes. */
+    var tapes by mutableIntStateOf(0)
 }
 
 val LocalArtworkAtTop = staticCompositionLocalOf { ArtworkAtTop() }
@@ -43,6 +46,15 @@ fun ArtworkBehindStatusBar(visible: Boolean) {
     DisposableEffect(artwork, visible) {
         if (visible) artwork.screens++
         onDispose { if (visible) artwork.screens-- }
+    }
+}
+
+@Composable
+fun TapeBehindStatusBar(visible: Boolean) {
+    val artwork = LocalArtworkAtTop.current
+    DisposableEffect(artwork, visible) {
+        if (visible) artwork.tapes++
+        onDispose { if (visible) artwork.tapes-- }
     }
 }
 
@@ -83,7 +95,7 @@ fun BoxScope.ArtworkBackdrop(
     )
 }
 
-/** A round button that stays readable on any picture. */
+/** A button that stays readable on any picture. */
 @Composable
 fun ArtworkIconButton(
     icon: ImageVector,
@@ -100,26 +112,27 @@ fun ArtworkIconButton(
             containerColor = container,
             contentColor = tint,
         ),
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.medium,
     ) {
         Icon(icon, contentDescription = description)
     }
 }
 
-/** Thin rounded progress line, coral on a quiet track. */
+/** A small tape: how much of something is done. */
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(6.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+            .height(8.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         Box(
             Modifier
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .background(Coral, CircleShape),
+                .background(color),
         )
     }
 }

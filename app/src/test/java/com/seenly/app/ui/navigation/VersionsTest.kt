@@ -7,17 +7,20 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.test.core.app.ApplicationProvider
 import com.seenly.app.AppContainer
 import com.seenly.app.ui.theme.SeenlyTheme
+import java.net.UnknownHostException
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,7 +29,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.net.UnknownHostException
 
 /** Following other apps needs notification access, which only an own build can have. */
 @OptIn(ExperimentalTestApi::class)
@@ -64,13 +66,15 @@ class VersionsTest {
             canTrack = canTrack,
         ).also { container = it }
         compose.setContent { SeenlyTheme(darkTheme = true) { SeenlyRoot(opened) } }
-        val you = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("You")
+        val you = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Diary")
         compose.waitUntilAtLeastOneExists(you, 15_000)
         compose.onNode(you).performClick()
+        val profile = hasContentDescription("Profile") and hasClickAction()
+        compose.waitUntilAtLeastOneExists(profile, 15_000)
+        compose.onNode(profile).performClick()
         val link = hasText("Play and track") and hasClickAction()
-        compose.waitUntilAtLeastOneExists(hasScrollToNodeAction(), 15_000)
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(link)
-        compose.onNode(link).performClick()
+        compose.waitUntilAtLeastOneExists(link, 15_000)
+        compose.onNode(link).performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasText("Open a video"), 15_000)
     }
 }

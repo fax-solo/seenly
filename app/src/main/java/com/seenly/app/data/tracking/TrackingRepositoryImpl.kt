@@ -11,6 +11,7 @@ import com.seenly.app.data.local.dao.PlaybackRow
 import com.seenly.app.data.local.entity.MediaEntity
 import com.seenly.app.data.local.entity.PlaybackEntity
 import com.seenly.app.data.local.entity.TitleAliasEntity
+import com.seenly.app.domain.model.BrowserWatch
 import com.seenly.app.domain.model.IgnoredTitle
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
@@ -135,6 +136,35 @@ class TrackingRepositoryImpl(
         }
     }
 
+    // ---- Linked browsers ----
+
+    override suspend fun takeIn(watched: List<BrowserWatch>) = withContext(dispatchers.io) {
+        turn.withLock { watched.sortedBy { it.at }.forEach { takeIn(it) } }
+    }
+
+    private suspend fun takeIn(item: BrowserWatch) {
+        val name = TitleParser.normalize(item.title)
+        if (name.isEmpty() || dao.alias(name)?.let { it.mediaId == null } == true) return
+        val key = keyOf(name, item.season, item.episode)
+        val known = dao.byKey(key)
+        if (known != null) {
+            // Handed in before, or counted here already: shared from the same page, for example.
+            val counted = known.completedAt != null && item.at - known.lastAt < REWATCH_AFTER_MS
+            if (counted || known.completedAt == null && known.instance.startsWith(LINKED)) return
+        }
+        val row = (known ?: PlaybackEntity(
+            videoKey = key, app = TrackedVideo.LINKED_BROWSER, title = item.title, season = item.season, episode = item.episode,
+            state = PENDING, instance = "", firstAt = clock.nowMillis(), lastAt = item.at,
+        )).copy(
+            app = TrackedVideo.LINKED_BROWSER,
+            instance = (if (item.anime) LINKED_ANIME else LINKED) + item.id,
+            // The browser counted the 80% already.
+            durationSeconds = item.minutes?.takeIf { it > 0 }?.times(60.0), playedSeconds = ALL_OF_IT_SECONDS, ranges = "",
+            lastAt = item.at, completedAt = null, viewingAt = null,
+        )
+        completeIfDone(if (known == null) dao.insert(row) else row.id.also { dao.update(row) })
+    }
+
     // ---- Which title is it? ----
 
     private class Place(val mediaId: Long, val episodeId: Long?)
@@ -191,6 +221,8 @@ class TrackingRepositoryImpl(
         val pool = listOf(anime, other).flatMap { it.getOrNull()?.items.orEmpty() }
         if (pool.isEmpty() && (anime is Outcome.Failure || other is Outcome.Failure)) return null
         val preferAnime = isAnimeSite(host)
+        // Rather later than wrong: without AniList an anime would become a series of the same name.
+        if (preferAnime && anime is Outcome.Failure) return null
         return pool.filter { it.type.isSeries == series }
             .map { item -> Ranked(item, item.names().maxOf { TitleParser.similarity(it, row.title) }) }
             .filter { it.score >= 0.45 }
@@ -416,8 +448,21 @@ class TrackingRepositoryImpl(
         if (untouched && unused) mediaDao.deleteById(mediaId)
     }
 
-    override suspend fun retryPending() = withContext(dispatchers.io) {
-        turn.withLock { dao.byState(PENDING).take(10).forEach { resolve(it, null) } }
+    override suspend fun retryPending(names: Int) = withContext(dispatchers.io) {
+        var failed = 0
+        for ((_, rows) in dao.byState(PENDING).groupBy { TitleParser.normalize(it.title) }.entries.take(names)) {
+            // The first of a name brings in its title; the other episodes then need no connection.
+            for (row in rows) {
+                // Let go in between, so an answer or a report does not wait for all of them.
+                val found = turn.withLock {
+                    val now = dao.get(row.id)?.takeIf { it.state == PENDING } ?: return@withLock true
+                    resolve(now, if (now.instance.startsWith(LINKED_ANIME)) "anime" else null)
+                    dao.get(row.id)?.state != PENDING
+                }
+                if (found) failed = 0 else { failed++; break }
+            }
+            if (failed == GIVE_UP_AFTER) break // No connection, or too many questions at once.
+        }
     }
 
     override suspend fun removeOld() = withContext(dispatchers.io) {
@@ -447,6 +492,10 @@ class TrackingRepositoryImpl(
     private fun ProviderMedia.names() = listOfNotNull(title, originalTitle) + alternateTitles
 
     companion object {
+        private const val LINKED = "linked:"
+        private const val LINKED_ANIME = "linked:anime:"
+        private const val GIVE_UP_AFTER = 3
+
         private val PENDING = TrackedState.PENDING.name
         private val MATCHED = TrackedState.MATCHED.name
         private val REVIEW = TrackedState.REVIEW.name

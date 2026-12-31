@@ -67,6 +67,19 @@ class StatisticsEngineTest {
     }
 
     @Test
+    fun `a day lists each title once, with its minutes and episodes`() {
+        val more = fixture().let { it.copy(viewings = it.viewings + viewing(1, MediaType.ANIME_SERIES, 104, today, null, EventType.FIRST_WATCH)) }
+        val days = StatisticsEngine.calculate(more, today).dailyTitles
+
+        assertEquals(setOf(today, today.minusDays(1), today.minusDays(2)), days.keys)
+        assertEquals(
+            // The film's length is not known, and neither is that of the second episode.
+            listOf(DayTitle(1, "Title 1", 25, 2), DayTitle(2, "Title 2", 0, 0)),
+            days.getValue(today).sortedBy { it.mediaId },
+        )
+    }
+
+    @Test
     fun `completed titles are counted once per library entry`() {
         val snapshot = StatisticsEngine.calculate(fixture(), today)
 

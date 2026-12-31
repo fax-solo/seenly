@@ -5,19 +5,26 @@ import androidx.lifecycle.viewModelScope
 import com.seenly.app.AppContainer
 import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
+import com.seenly.app.domain.model.ContinueWatchingItem
+import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.MediaCategory
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.ProviderId
 import com.seenly.app.domain.providers.ProviderLink
 import com.seenly.app.domain.providers.ProviderMedia
 import com.seenly.app.domain.providers.ProviderMediaDetails
+import com.seenly.app.ui.now.NextMarks
+import com.seenly.app.ui.now.NowMark
+import java.time.LocalDate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 data class DiscoverUiState(
     val category: MediaCategory? = null,
@@ -48,6 +55,12 @@ data class DiscoverUiState(
     /** The title was joined to one already in the library, which keeps its status. */
     val addedByLinking: Boolean = false,
     val addError: AppError? = null,
+    /** Everything on the shelf, so a search finds it first. */
+    val library: List<LibraryEntry> = emptyList(),
+    /** What is being watched, with the episode that comes next. */
+    val ready: Map<Long, ContinueWatchingItem> = emptyMap(),
+    val recent: List<String> = emptyList(),
+    val lastMark: NowMark? = null,
 ) {
     fun libraryId(item: ProviderMedia): Long? = (listOf(item.link) + item.sameAs).firstNotNullOfOrNull(inLibrary::get)
 }
@@ -60,6 +73,8 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
     private var mode: Mode = Mode.TRENDING
     private var loadJob: Job? = null
     private var loadGeneration = 0L
+    private var typing: Job? = null
+    private val marks = NextMarks(container)
 
     init {
         loadTrending(reset = true)
@@ -69,6 +84,46 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
                 _state.update { it.copy(inLibrary = links) }
             }
         }
+        viewModelScope.launch {
+            combine(
+                container.libraryRepository.observeLibrary(),
+                container.statisticsRepository.observeContinueWatching(limit = 200),
+                container.settingsRepository.settings,
+            ) { library, watching, settings -> Triple(library, watching.associateBy { it.entry.media.id }, settings.recentSearches) }
+                .catch { failure -> _state.update { it.copy(error = AppError.Unknown(failure)) } }
+                .collect { (library, ready, recent) -> _state.update { it.copy(library = library, ready = ready, recent = recent) } }
+        }
+    }
+
+    /** Marks the next episode without leaving the search. */
+    fun markNext(item: ContinueWatchingItem) {
+        viewModelScope.launch {
+            when (val result = marks.mark(item) ?: return@launch) {
+                is Outcome.Success -> _state.update { it.copy(lastMark = result.value) }
+                is Outcome.Failure -> _state.update { it.copy(addError = result.error) }
+            }
+        }
+    }
+
+    fun undo(mark: NowMark) {
+        markShown()
+        viewModelScope.launch { marks.undo(mark)?.let { error -> _state.update { it.copy(addError = error) } } }
+    }
+
+    fun markShown() {
+        _state.update { it.copy(lastMark = null) }
+    }
+
+    /** Remembers what was searched for, once something came of it. */
+    fun keepSearch(query: String = _state.value.query) {
+        if (query.isBlank()) return
+        viewModelScope.launch {
+            container.settingsRepository.setRecentSearches(withSearch(container.settingsRepository.current().recentSearches, query))
+        }
+    }
+
+    fun forgetSearches() {
+        viewModelScope.launch { container.settingsRepository.setRecentSearches(emptyList()) }
     }
 
     /** The + on a poster: adds the title without leaving the page. */
@@ -116,10 +171,26 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun onQueryChange(query: String) {
+        val before = _state.value.query.trim()
         _state.update { it.copy(query = query) }
+        if (query.trim() == before) return
+        typing?.cancel()
+        if (query.isBlank()) {
+            search()
+            return
+        }
+        // Results of the letters before would be wrong; the catalogues are asked after a short rest.
+        loadJob?.cancel()
+        loadGeneration++
+        _state.update { it.copy(results = emptyList(), isSearch = true, loading = true, error = null, hasMore = false) }
+        typing = viewModelScope.launch {
+            delay(TYPING_REST)
+            search()
+        }
     }
 
     fun search() {
+        typing?.cancel()
         val query = _state.value.query.trim()
         if (query.isEmpty()) {
             loadTrending(reset = true)
@@ -368,4 +439,8 @@ class DiscoverViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private enum class Mode { TRENDING, SEARCH }
+
+    private companion object {
+        const val TYPING_REST = 600L
+    }
 }

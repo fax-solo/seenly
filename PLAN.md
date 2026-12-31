@@ -136,7 +136,9 @@ and the rest in three tabs (Episodes, About, Activity; a film has the last two).
 
 1. The extension alone, without the PC program. **Built on 2026-12-31** (0.3.0).
 2. Linking it to the phone: a one-time code from the phone, then finished titles go through the
-   account server. Needs changes on the server and in the phone app.
+   account server. **Built and tried on localhost on 2026-12-31** (extension 0.4.0). Still to do, each
+   with your yes: update the server on Cloudflare (`schema.sql` first, then the Worker), the
+   `SEENLY_CLOUD` secret on GitHub, a new app version, and the new extension at Mozilla.
 3. Signing by Mozilla, so Firefox keeps the extension after closing.
 4. Later: a full PC app, linked the same way, that also follows downloaded files played on the PC.
 

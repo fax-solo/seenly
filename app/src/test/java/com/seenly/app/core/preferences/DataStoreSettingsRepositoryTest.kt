@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,8 @@ class DataStoreSettingsRepositoryTest {
     private lateinit var context: Context
     private lateinit var repository: DataStoreSettingsRepository
 
+    /** Before it, and after it: the settings are shared by every test in the same process. */
+    @After
     @Before
     fun setUp() = runBlocking {
         context = ApplicationProvider.getApplicationContext()

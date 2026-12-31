@@ -20,10 +20,11 @@ const windows = process.platform === 'win32';
 const exe = (dir) => join(dir, 'bin', windows ? 'java.exe' : 'java');
 const token = randomBytes(16).toString('hex');
 
-// Accounts made on the live phone stay on this computer.
+// Accounts made on the live phone stay on this computer. The address stays the same, so that a copy
+// of the browser extension with {"url":"http://127.0.0.1:4760"} in server.json can link to this phone.
 const accountsFile = join(root, 'build', 'server', 'accounts.db');
 mkdirSync(dirname(accountsFile), { recursive: true });
-const accounts = await serve({ db: localDatabase(accountsFile) });
+const accounts = await serve({ db: localDatabase(accountsFile), port: Number(process.env.SEENLY_SERVER_PORT || 4760) });
 
 function findJava() {
   if (process.env.JAVA_HOME && existsSync(exe(process.env.JAVA_HOME))) return process.env.JAVA_HOME;
