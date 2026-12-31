@@ -92,13 +92,14 @@ fun TrackingScreen(
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(title = stringResource(R.string.tracking_title), onBack = onBack)
-        Content(status, videos, ignored, viewModel, onOpenMedia)
+        Content(container.canTrack, status, videos, ignored, viewModel, onOpenMedia)
     }
     question?.let { ChoiceSheet(it, viewModel) }
 }
 
 @Composable
 private fun Content(
+    canTrack: Boolean,
     status: TrackingStatus,
     videos: List<TrackedVideo>?,
     ignored: List<IgnoredTitle>,
@@ -108,16 +109,19 @@ private fun Content(
     val review = videos.orEmpty().filter { it.state == TrackedState.REVIEW }
     val recent = videos.orEmpty().filter { it.state != TrackedState.REVIEW }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item(key = "intro") {
-            Text(
-                text = stringResource(R.string.tracking_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "access") {
-            if (status.allowed) OnOff(status, viewModel::setOn) else AskForAccess()
+        // Without tracking this page still answers open questions from the other version.
+        if (canTrack) {
+            item(key = "intro") {
+                Text(
+                    text = stringResource(R.string.tracking_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+            item(key = "access") {
+                if (status.allowed) OnOff(status, viewModel::setOn) else AskForAccess()
+            }
         }
         status.nowPlaying?.let { now ->
             item(key = "now") {
