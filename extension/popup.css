@@ -4,7 +4,7 @@ body { width: 320px; margin: 0; padding: 18px; background: #151216; color: #f7f1
 [hidden] { display: none !important; }
 header { display: flex; align-items: center; gap: 10px; font-size: 17px; }
 header b { font-weight: 600; }
-button { margin-inline-start: auto; min-height: 36px; background: #322a36; color: inherit; border: 0; border-radius: 99px; padding: 6px 15px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+button { min-height: 36px; background: #322a36; color: inherit; border: 0; border-radius: 99px; padding: 6px 15px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 button:hover { background: #40354a; }
 button.primary { margin: 12px 0 0; background: #ff6a4d; color: #2b0a03; }
 button.primary:hover { filter: brightness(1.07); }
@@ -13,3 +13,11 @@ section, #access { background: #231d26; border-radius: 16px; padding: 16px; }
 p { margin: 0; overflow-wrap: anywhere; } .muted { color: #bbaebd; font-size: 13px; }
 .meter { height: 8px; border-radius: 99px; background: #40354a; margin: 11px 0 7px; overflow: hidden; } .meter i { display: block; height: 100%; background: #ff6a4d; border-radius: 99px; }
 label { display: flex; gap: 11px; align-items: center; min-height: 32px; cursor: pointer; overflow-wrap: anywhere; } input { width: 19px; height: 19px; accent-color: #ff6a4d; margin: 0; flex: none; }
+button.quiet { background: none; min-height: 32px; padding: 4px 0; margin-inline-end: 16px; color: #ff8a72; } button.quiet:hover { text-decoration: underline; }
+h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+ul { list-style: none; margin: 0; padding: 0; } #seen { max-height: 230px; overflow-y: auto; }
+li + li { border-top: 1px solid #322a36; }
+summary { cursor: pointer; padding: 8px 0; } li summary { list-style: none; } summary span { display: block; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; } .row button { flex: none; margin: 0; }
+li summary { position: relative; padding-inline-end: 26px; } li summary::after { content: "⋯"; position: absolute; inset-inline-end: 4px; top: 8px; color: #bbaebd; }

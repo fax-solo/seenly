@@ -132,6 +132,14 @@ real artwork.
 ratings; status, rating, favourite and lists in one row; the next episode on a card with its picture;
 and the rest in three tabs (Episodes, About, Activity; a film has the last two).
 
+## Tracking on the PC
+
+1. The extension alone, without the PC program. **Built on 2026-12-31** (0.3.0).
+2. Linking it to the phone: a one-time code from the phone, then finished titles go through the
+   account server. Needs changes on the server and in the phone app.
+3. Signing by Mozilla, so Firefox keeps the extension after closing.
+4. Later: a full PC app, linked the same way, that also follows downloaded files played on the PC.
+
 ## Phase 5: small online features
 
 1. Share a list by link.

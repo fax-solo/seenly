@@ -327,9 +327,30 @@ memory, stop other Gradle/Kotlin daemons before running tests or lint.
 
 ## Web app and browser extension
 
-`web/` is Seenly for the browser and `extension/` tracks what you watch
-automatically. Both run only on your computer. See [REPORT.md](REPORT.md) for what
-they do and their limits.
+### The extension
+
+`extension/` notices the episodes and films you watch in the browser and remembers them. It needs
+nothing else: no program on the PC, no account, no connection of its own. The button shows what is
+playing and what you have seen, with "Remove" and "Not a series or film" for mistakes.
+
+- An episode or film counts once 80% of it was really played, also over several sittings. Skipped
+  parts, adverts, episodes under 4 minutes, films under 40, and sites such as YouTube are left out.
+- Everything stays in the browser, and removing the extension deletes it. Firefox switches the
+  extension off when it closes, until Mozilla has signed it: load it again and the list is back.
+- It is not linked to the phone app yet (see PLAN.md).
+
+- **Chrome, Edge, Brave:** open `chrome://extensions`, turn on Developer mode, choose
+  "Load unpacked" and pick the `extension` folder.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose "Load Temporary
+  Add-on" and pick `extension/manifest.json`. If the Seenly button asks for website
+  access, allow it. Do this again after each start of Firefox.
+
+`node --test extension/test/*.mjs` runs its tests.
+
+### The web app (paused)
+
+`web/` is Seenly for the browser, on your computer only. See [REPORT.md](REPORT.md) for what it does.
+Since extension 0.3.0 the extension no longer reports to it.
 
 Needs Node.js 22.13 or newer. There is nothing to install.
 
@@ -339,12 +360,6 @@ node server.js      # then open http://localhost:4747
 npm test
 ```
 
-- **Chrome, Edge, Brave:** open `chrome://extensions`, turn on Developer mode, choose
-  "Load unpacked" and pick the `extension` folder.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose "Load Temporary
-  Add-on" and pick `extension/manifest.json`. If the Seenly button asks for website
-  access, allow it. Firefox removes temporary add-ons when it closes.
-
 **Phone sync:** choose "Pair my phone" in the web app's Settings, then open You >
 Sync with PC in the Android app and type the code. Episodes and films finished on the
 PC are added to the phone when both are on the same network. It is one way, PC to
@@ -353,7 +368,7 @@ encrypted with a key made from the code. `SEENLY_SYNC_PORT` exists for tests; th
 phone expects 4748.
 
 `SEENLY_DB` changes where the library file is stored. `SEENLY_PORT` changes the
-port, but the extension expects 4747.
+port.
 
 ---
 
