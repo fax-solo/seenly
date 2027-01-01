@@ -189,3 +189,17 @@ light, Arabic and large text. Nothing is committed or put online without a yes.
 - [x] 7. Profile, linking (phone and extension popup), player, tracking, backup, settings, notifications
 - [x] 7. Tested and built
 - [x] 8. Full check: dark, light, Arabic, large text, screen reader, no internet, long names, 200 titles, all tests
+
+## 11. Accounts online
+
+Login, saving by itself and linking a browser are built; 1.7.0 was released without the server's address,
+so its Profile has no login yet.
+
+- [x] Changes made without a connection are saved as soon as there is one, also while the app stays open
+- [x] Profile button on Now, so the login is one tap away
+- [x] Tried on localhost: new account, and an episode that reached it without pressing "Save now"
+- [x] Update the Cloudflare server: `schema.sql` first, then the Worker (2027-01-01)
+- [x] `SEENLY_CLOUD` secret on GitHub, then a new version (1.7.1)
+- [ ] `extension/server.json`, new packages, extension 0.4.0 to Mozilla (needs a yes)
+- [ ] On a real phone: sign in on a second phone, airplane mode, closing the app right after a change
+- [ ] Later: share a list by link, your year as a picture (PLAN.md, phase 5)

@@ -17,8 +17,7 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
 
     override suspend fun doWork(): Result {
         val result = (applicationContext as SeenlyApp).container.cloudRepository.sync()
-        val worthRetrying = result is Outcome.Failure && (result.error is AppError.Offline || result.error is AppError.Unavailable)
-        return if (worthRetrying && runAttemptCount < 5) Result.retry() else Result.success()
+        return if (result.worthRetrying() && runAttemptCount < 5) Result.retry() else Result.success()
     }
 
     companion object {
@@ -30,3 +29,7 @@ class CloudSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
     }
 }
+
+/** The connection or the server is the trouble, so the same again may work later. */
+internal fun Outcome<*>.worthRetrying(): Boolean =
+    this is Outcome.Failure && (error is AppError.Offline || error is AppError.Unavailable)

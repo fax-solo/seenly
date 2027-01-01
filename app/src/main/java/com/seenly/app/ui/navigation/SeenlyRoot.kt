@@ -179,6 +179,7 @@ fun SeenlyRoot(container: AppContainer) {
                         onOpenLibrary = { openTabPage(Routes.LIBRARY) },
                         onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
                         onOpenTracking = { navController.navigate(Routes.TRACKING) },
+                        onOpenProfile = { navController.navigate(Routes.PROFILE) },
                     )
                 }
                 page(Routes.LIBRARY) {

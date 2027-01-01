@@ -17,8 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,12 +41,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.AppContainer
 import com.seenly.app.R
@@ -54,8 +58,8 @@ import com.seenly.app.ui.components.ErrorBanner
 import com.seenly.app.ui.components.LoadingRows
 import com.seenly.app.ui.components.MainButton
 import com.seenly.app.ui.components.QuietButton
+import com.seenly.app.ui.components.RoundButton
 import com.seenly.app.ui.components.SectionHeader
-import com.seenly.app.ui.components.SeenlyMark
 import com.seenly.app.ui.components.ShortMessage
 import com.seenly.app.ui.components.TwoViews
 import com.seenly.app.ui.components.mediaTypeLabel
@@ -73,6 +77,7 @@ fun NowScreen(
     onOpenLibrary: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenTracking: () -> Unit,
+    onOpenProfile: () -> Unit,
     viewModel: NowViewModel = seenlyViewModel { NowViewModel(container) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -130,6 +135,7 @@ fun NowScreen(
                         else -> pluralStringResource(R.plurals.now_ready_count, ready.size, ready.size)
                     },
                     onOpenTracking = onOpenTracking,
+                    onOpenProfile = onOpenProfile,
                 )
             }
             if (errorText != null) {
@@ -247,17 +253,22 @@ private fun LazyListScope.week(state: NowUiState, onOpenMedia: (Long) -> Unit, o
 }
 
 @Composable
-private fun Head(title: String, onOpenTracking: () -> Unit) {
+private fun Head(title: String, onOpenTracking: () -> Unit, onOpenProfile: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val style = MaterialTheme.typography.displaySmall
+        // A little smaller rather than broken into two lines, unless large text is on.
+        val large = LocalDensity.current.fontScale > 1.15f
         Text(
             text = title,
-            style = MaterialTheme.typography.displaySmall,
+            style = style,
+            autoSize = if (large) null else TextAutoSize.StepBased(minFontSize = 24.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+            maxLines = if (large) Int.MAX_VALUE else 1,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         IconButton(onClick = onOpenTracking, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.tracking_title), modifier = Modifier.size(30.dp))
         }
-        SeenlyMark(Modifier.size(44.dp))
+        RoundButton(Icons.Rounded.AccountCircle, stringResource(R.string.profile_title), onOpenProfile)
     }
 }
 

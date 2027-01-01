@@ -1,10 +1,7 @@
 package com.seenly.app.ui.navigation
 
 import android.app.Application
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -66,9 +63,6 @@ class VersionsTest {
             canTrack = canTrack,
         ).also { container = it }
         compose.setContent { SeenlyTheme(darkTheme = true) { SeenlyRoot(opened) } }
-        val you = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText("Diary")
-        compose.waitUntilAtLeastOneExists(you, 15_000)
-        compose.onNode(you).performClick()
         val profile = hasContentDescription("Profile") and hasClickAction()
         compose.waitUntilAtLeastOneExists(profile, 15_000)
         compose.onNode(profile).performClick()

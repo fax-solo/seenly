@@ -103,6 +103,10 @@ class NavigationTest {
         tap(tab("Now"))
         see(hasText("Planned"))
         compose.onNode(tab("Now")).assertIsSelected()
+        // The account is one tap away from the first page.
+        tap(hasContentDescription("Profile"))
+        see(back)
+        compose.onNode(tab("Now")).assertIsSelected()
     }
 
     private val back = hasContentDescription("Back")

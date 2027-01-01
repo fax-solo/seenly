@@ -27,6 +27,7 @@ import com.seenly.app.data.cloud.CloudClient
 import com.seenly.app.data.cloud.CloudLibrary
 import com.seenly.app.data.cloud.CloudRepositoryImpl
 import com.seenly.app.data.cloud.CloudSyncWorker
+import com.seenly.app.data.cloud.worthRetrying
 import com.seenly.app.data.remote.tmdb.TmdbApi
 import com.seenly.app.data.remote.tmdb.TmdbProvider
 import com.seenly.app.data.remote.tmdb.tmdbClient
@@ -337,7 +338,10 @@ class AppContainer(
                 database.invalidationTracker
                     .createFlow("media", "progress", "watch_event", "media_list", "list_item", "goal", "title_alias", emitInitialState = false)
                     .debounce(10_000)
-                    .collect { cloudRepository.sync() }
+                    .collect {
+                        // Without a connection Android saves it once there is one, also while the app stays open.
+                        if (cloudRepository.sync().worthRetrying()) saveToAccountLater()
+                    }
             }
         }
 
