@@ -45,6 +45,7 @@ import com.seenly.app.AppContainer
 import com.seenly.app.tracking.Incoming
 import com.seenly.app.ui.account.ProfileScreen
 import com.seenly.app.ui.backup.BackupScreen
+import com.seenly.app.ui.backup.TraktScreen
 import com.seenly.app.ui.calendar.CalendarScreen
 import com.seenly.app.ui.components.ArtworkAtTop
 import com.seenly.app.ui.components.LocalArtworkAtTop
@@ -78,6 +79,7 @@ object Routes {
     const val GOALS = "goals"
     const val REVIEWS = "reviews"
     const val BACKUP = "backup"
+    const val TRAKT = "trakt"
     const val SETTINGS = "settings"
     const val PC_SYNC = "pc_sync"
     const val PROFILE = "profile"
@@ -259,6 +261,13 @@ fun SeenlyRoot(container: AppContainer) {
                 }
                 page(Routes.BACKUP) {
                     BackupScreen(
+                        container = container,
+                        onBack = { navController.popBackStack() },
+                        onOpenTrakt = { navController.navigate(Routes.TRAKT) },
+                    )
+                }
+                page(Routes.TRAKT) {
+                    TraktScreen(
                         container = container,
                         onBack = { navController.popBackStack() },
                     )

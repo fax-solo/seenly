@@ -679,4 +679,48 @@
     <string name="link_arrived">Just arrived</string>
     <string name="link_nothing_yet">Nothing yet. What the browser already noticed arrives in a moment.</string>
     <string name="tracking_ignore">Ignore it</string>
+    <string name="trakt_from_trakt">Coming from Trakt?</string>
+    <string name="trakt_backup_note">Bring in your watch history, ratings, lists, reviews and notes from Trakt’s export ZIP.</string>
+    <string name="trakt_title">Import from Trakt</string>
+    <string name="trakt_intro">Everything is read on your phone. Seenly never overwrites what you already have.</string>
+    <string name="trakt_step_1">1. On Trakt, open Settings → Data.</string>
+    <string name="trakt_step_2">2. Press “Raw Export” and wait for the ZIP file.</string>
+    <string name="trakt_step_3">3. Download the ZIP and choose it below.</string>
+    <string name="trakt_open_website">Open Trakt Data settings</string>
+    <string name="trakt_choose_zip">Choose export ZIP</string>
+    <string name="trakt_choose_another">Choose another file</string>
+    <string name="trakt_incomplete">Trakt’s export was incomplete, or part of a file could not be read. What was readable is still included.</string>
+    <string name="trakt_found_in_file">In this file</string>
+    <string name="trakt_what_to_bring">What to bring in</string>
+    <string name="trakt_choice_history">Watch history (%1$s)</string>
+    <string name="trakt_choice_ratings">Ratings (%1$s)</string>
+    <string name="trakt_choice_watchlist">Plan to watch (%1$s)</string>
+    <string name="trakt_choice_lists">Favorites and lists (%1$s)</string>
+    <string name="trakt_choice_words">Reviews and notes (%1$s)</string>
+    <string name="trakt_choice_dropped">Mark hidden series as dropped (%1$s)</string>
+    <string name="trakt_start">Start import</string>
+    <string name="trakt_running">Importing from Trakt…</string>
+    <string name="trakt_waiting">Waiting for connection to continue…</string>
+    <string name="trakt_stop">Stop</string>
+    <string name="trakt_done">Import finished</string>
+    <string name="trakt_summary_extras">Ratings: %1$s · Reviews and notes: %2$s</string>
+    <string name="trakt_undo">Undo import</string>
+    <string name="trakt_undoing">Undoing import…</string>
+    <string name="trakt_undo_title">Undo Trakt import?</string>
+    <string name="trakt_undo_body">Removes only what this import added. Anything you edited by hand since then stays.</string>
+    <string name="trakt_pick">Choose</string>
+    <string name="trakt_pick_title">Choose title</string>
+    <string name="trakt_needs_account">Needs an account for TMDB lookup</string>
+    <plurals name="trakt_left_out">
+        <item quantity="one">%1$d item left out (episode ratings, collection, etc.)</item>
+        <item quantity="other">%1$d items left out (episode ratings, collection, etc.)</item>
+    </plurals>
+    <plurals name="trakt_missed_episodes">
+        <item quantity="one">%1$d episode viewing could not be matched</item>
+        <item quantity="other">%1$d episode viewings could not be matched</item>
+    </plurals>
+    <plurals name="trakt_not_found_count">
+        <item quantity="one">%1$d title not found</item>
+        <item quantity="other">%1$d titles not found</item>
+    </plurals>
 </resources>

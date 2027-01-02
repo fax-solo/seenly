@@ -148,6 +148,47 @@ and the rest in three tabs (Episodes, About, Activity; a film has the last two).
 2. Your year in Seenly, as a picture to share.
 3. Later, if wanted: friends and what they watch.
 
+## Phase 6: switching from Trakt
+
+Researched on 2027-01-01, not built yet. **The user's own export file, not Trakt's API.** On Trakt's website,
+Settings → Data → Raw Export makes `trakt-export-<name>.zip`; its public code checks for no paid plan. Trakt's
+draft API policy does not permit a separate tracking platform to copy data over its API, and every page is
+limited, so "Sign in with Trakt" is left out.
+
+| In the ZIP | In Seenly |
+|---|---|
+| `watched-history*.json`: every play with its date | Seen episodes and films with dates; later plays are rewatches |
+| `watched-movies*`, `watched-shows*` | Only fills what the history lacks |
+| `ratings-movies*`, `ratings-shows*` (1 to 10) | Your rating |
+| `lists-watchlist*` | Plan to watch |
+| `lists-favorites*` | Favorites |
+| `lists-lists*` with `lists-list-<id>-<name>*` | Lists with the same names and order |
+| `comments-movies*`, `comments-shows*` | Review, with its spoiler mark |
+| `notes-movies*`, `notes-shows*` | Private note |
+| `hidden-progress*` | Dropped is suggested, not set by itself |
+| Ratings of episodes and seasons, collection, followers, likes | Left out: Seenly has no place for them; the summary says how many |
+
+**How it works**
+
+1. Profile → Backup → "Coming from Trakt?": three steps with a link to Trakt's page, then choose the ZIP.
+2. Everything is read on the phone. A preview shows the counts, each part with a tick box. `_errors.json` in the
+   ZIP means that Trakt's export is incomplete; the preview says so.
+3. Titles are found by their IMDb id (Cinemeta, no account needed) or TMDB id, never by name alone. Anime goes to
+   AniList, with the season matching Tracking already has. What is not found waits in a list to choose by hand.
+4. Large libraries take minutes because the sources limit requests. It runs in the background, can be
+   stopped, and goes on where it was.
+5. What is in Seenly wins. Importing the same file twice adds nothing twice. Undo removes only what came in.
+
+**Order:** a) reading the ZIP, with made-up test files in old and new layouts; b) matching, including anime and
+damaged files; c) preview, progress, summary and undo, in English and Arabic; d) a test with 10,000 plays;
+e) a real export, tried by someone who has one.
+
+The same steps can later read other trackers' files.
+
+Sources: [Trakt's export code](https://github.com/trakt/trakt-web/blob/main/projects/client/src/lib/sections/settings/export/runRawExport.ts),
+[its announcement about competing platforms](https://github.com/trakt/trakt-api/discussions/943),
+[the draft API policy](https://github.com/trakt/trakt-api/blob/9a15f016addfe31c6c910d9d27bf45594c2e1a0a/projects/developer/src/lib/guides/api-use-policy.md).
+
 ## Rules for every phase
 
 - Localhost first, then all tests; a phase ends only when none fail.

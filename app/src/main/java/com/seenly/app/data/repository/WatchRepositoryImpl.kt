@@ -16,6 +16,7 @@ import com.seenly.app.domain.model.CompletionNotice
 import com.seenly.app.domain.model.Episode
 import com.seenly.app.domain.model.EventType
 import com.seenly.app.domain.model.MediaType
+import com.seenly.app.domain.model.PastWatch
 import com.seenly.app.domain.model.ProgressSummary
 import com.seenly.app.domain.model.SyncedWatch
 import com.seenly.app.domain.model.WatchEvent
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import kotlin.math.abs
 
 /**
  * Watch actions and derived progress.
@@ -488,6 +490,107 @@ class WatchRepositoryImpl(
         return CompletionNotice(mediaId = mediaId, title = title, completedAt = now)
     }
 
+    override suspend fun addPast(mediaId: Long, plays: List<PastWatch>): List<PastWatch> = withContext(dispatchers.io) {
+        db.withTransaction {
+            val media = mediaDao.getById(mediaId) ?: return@withTransaction emptyList()
+            val type = MediaType.fromStorage(media.type) ?: return@withTransaction emptyList()
+            val before = progressDao.get(mediaId)
+            val events = eventDao.completedForMedia(mediaId).groupBy { it.episodeId }
+            val added = mutableListOf<PastWatch>()
+            for ((episodeId, group) in plays.groupBy { it.episodeId }) {
+                if (type.hasEpisodes != (episodeId != null)) continue
+                val times = group.mapTo(mutableSetOf()) { it.at }
+                val (brought, ownEvents) = events[episodeId].orEmpty().partition { it.startedAt in times }
+                val taken = brought.mapTo(mutableListOf()) { it.startedAt }
+                val remainingOwn = ownEvents.toMutableList()
+                val size = added.size
+                for (play in group.sortedWith(compareBy({ it.guessed }, { it.at }))) {
+                    if (play.guessed) {
+                        if (remainingOwn.isNotEmpty() || taken.isNotEmpty()) continue
+                    } else {
+                        val sameOwn = remainingOwn.firstOrNull { abs(it.startedAt - play.at) < DAY_MILLIS }
+                        if (sameOwn != null) {
+                            remainingOwn.remove(sameOwn)
+                            taken += sameOwn.startedAt
+                            continue
+                        }
+                        if (taken.any { abs(it - play.at) < SAME_VIEWING_MILLIS }) continue
+                        // Keep the older viewing when the same episode was already marked in Seenly.
+                        val newerOwn = remainingOwn.firstOrNull { it.startedAt > play.at }
+                        if (newerOwn != null) {
+                            eventDao.deleteById(newerOwn.id)
+                            remainingOwn.remove(newerOwn)
+                        } else if (remainingOwn.isNotEmpty()) {
+                            continue
+                        }
+                    }
+                    eventDao.insert(
+                        WatchEventEntity(
+                            mediaId = mediaId,
+                            episodeId = episodeId,
+                            eventType = EventType.FIRST_WATCH.name,
+                            startedAt = play.at,
+                            completedAt = play.at,
+                            localDate = play.localDate,
+                        ),
+                    )
+                    taken += play.at
+                    added += play
+                }
+                if (added.size > size) putInOrder(mediaId, episodeId)
+            }
+            if (added.isEmpty()) return@withTransaction added
+            val now = clock.nowMillis()
+            if (type.hasEpisodes) {
+                refreshSeriesProgress(mediaId, now)
+                // Old viewings are no reason to take up again what was put aside.
+                val after = progressDao.get(mediaId)
+                if (before != null && after?.status == WatchStatus.WATCHING.name &&
+                    (before.status == WatchStatus.DROPPED.name || before.status == WatchStatus.ON_HOLD.name)
+                ) {
+                    progressDao.upsert(after.copy(status = before.status, pausedAt = before.pausedAt))
+                }
+            } else {
+                completeSyncedMovie(mediaId, media.title, eventDao.completedForMedia(mediaId), now)
+            }
+            added
+        }
+    }
+
+    override suspend fun removePast(mediaId: Long, plays: List<PastWatch>) = withContext(dispatchers.io) {
+        if (plays.isEmpty()) return@withContext
+        db.withTransaction {
+            val type = mediaDao.getById(mediaId)?.type?.let(MediaType::fromStorage) ?: return@withTransaction
+            val events = eventDao.completedForMedia(mediaId).groupBy { it.episodeId to it.startedAt }
+            for ((episodeId, group) in plays.groupBy { it.episodeId }) {
+                group.forEach { play -> events[episodeId to play.at]?.firstOrNull()?.let { eventDao.deleteById(it.id) } }
+                putInOrder(mediaId, episodeId)
+            }
+            val now = clock.nowMillis()
+            if (type.hasEpisodes) {
+                refreshSeriesProgress(mediaId, now)
+            } else if (eventDao.completedCountForMedia(mediaId) > 0) {
+                refreshMovieProgressDates(mediaId, now)
+            } else {
+                progressDao.get(mediaId)?.takeIf { it.status == WatchStatus.COMPLETED.name }?.let {
+                    progressDao.upsert(
+                        it.copy(status = WatchStatus.PLAN_TO_WATCH.name, startDate = null, completionDate = null, updatedAt = now),
+                    )
+                }
+            }
+        }
+    }
+
+    /** The earliest viewing is the first one, and the others are rewatches, in whatever order they arrived. */
+    private suspend fun putInOrder(mediaId: Long, episodeId: Long?) {
+        eventDao.completedForMedia(mediaId).filter { it.episodeId == episodeId }
+            .sortedWith(compareBy({ it.startedAt }, { it.id }))
+            .forEachIndexed { index, event ->
+                val type = if (index == 0) EventType.FIRST_WATCH.name else EventType.REWATCH.name
+                if (event.eventType != type) eventDao.update(event.copy(eventType = type))
+            }
+    }
+
     override suspend fun resetProgress(mediaId: Long): Outcome<Unit> =
         withContext(dispatchers.io) {
             db.withTransaction {
@@ -730,6 +833,9 @@ class WatchRepositoryImpl(
     private companion object {
         const val MAX_REWATCH_COUNT = 100
         const val DAY_MILLIS = 24L * 60 * 60 * 1000
+
+        /** Two apps that reported one viewing do so within minutes. */
+        const val SAME_VIEWING_MILLIS = 30L * 60 * 1000
     }
 
     private suspend fun refreshMovieProgressDates(mediaId: Long, now: Long) {

@@ -21,6 +21,7 @@ import com.seenly.app.domain.model.Media
 import com.seenly.app.domain.model.MediaList
 import com.seenly.app.domain.model.MediaType
 import com.seenly.app.domain.model.NotificationSettings
+import com.seenly.app.domain.model.PastWatch
 import com.seenly.app.domain.model.ProgressSummary
 import com.seenly.app.domain.model.ProviderId
 import com.seenly.app.domain.model.Season
@@ -73,6 +74,13 @@ interface WatchRepository {
      * Returns how many were new.
      */
     suspend fun recordSynced(watches: List<com.seenly.app.domain.model.SyncedWatch>): Outcome<Int>
+
+    /**
+     * Adds viewings from before Seenly, without a notice that something was finished. What is known
+     * already is skipped. Returns exactly those that were added, for [removePast].
+     */
+    suspend fun addPast(mediaId: Long, plays: List<PastWatch>): List<PastWatch>
+    suspend fun removePast(mediaId: Long, plays: List<PastWatch>)
 
     fun observeProgressSummary(mediaId: Long): Flow<ProgressSummary>
     fun observeHistory(mediaId: Long): Flow<List<WatchEvent>>

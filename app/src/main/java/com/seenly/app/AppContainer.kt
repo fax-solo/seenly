@@ -50,6 +50,7 @@ import com.seenly.app.data.repository.ListsRepositoryImpl
 import com.seenly.app.data.repository.MetadataEnricher
 import com.seenly.app.data.repository.StatisticsRepositoryImpl
 import com.seenly.app.data.repository.WatchRepositoryImpl
+import com.seenly.app.data.trakt.TraktImportRepositoryImpl
 import com.seenly.app.domain.repository.BackupRepository
 import com.seenly.app.domain.repository.CatalogRepository
 import com.seenly.app.domain.model.AppLanguage
@@ -60,6 +61,7 @@ import com.seenly.app.domain.repository.ListsRepository
 import com.seenly.app.domain.repository.PcSyncRepository
 import com.seenly.app.domain.repository.SettingsRepository
 import com.seenly.app.domain.repository.StatisticsRepository
+import com.seenly.app.domain.repository.TraktImportRepository
 import com.seenly.app.domain.repository.WatchRepository
 import com.seenly.app.data.tracking.TrackingRepositoryImpl
 import com.seenly.app.domain.repository.TrackingRepository
@@ -223,6 +225,21 @@ class AppContainer(
         TrackingRepositoryImpl(database, catalogRepository, watchRepository, clock, dispatchers)
     }
 
+    val traktImportRepository: TraktImportRepository by lazy {
+        TraktImportRepositoryImpl(
+            context = application,
+            db = database,
+            catalog = catalogRepository,
+            library = libraryRepository,
+            watch = watchRepository,
+            lists = listsRepository,
+            clock = clock,
+            dispatchers = dispatchers,
+            scope = scope,
+            isSignedIn = { cloudRepository.state.value.signedIn },
+        )
+    }
+
     val cloudRepository: CloudRepository get() = account
 
     private val account by lazy {
@@ -301,6 +318,7 @@ class AppContainer(
     fun catchUpTracking() {
         playbackMonitor.refreshAccess()
         scope.launch { runCatching { trackingRepository.retryPending() } }
+        scope.launch { runCatching { traktImportRepository.carryOn() } }
     }
 
     /**

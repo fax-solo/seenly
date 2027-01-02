@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 fun BackupScreen(
     container: AppContainer,
     onBack: () -> Unit,
+    onOpenTrakt: () -> Unit = {},
     viewModel: BackupViewModel = seenlyViewModel { BackupViewModel(container) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -151,6 +152,27 @@ fun BackupScreen(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
                             Text(stringResource(R.string.backup_import))
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column {
+                    Column {
+                        BlockTitle(stringResource(R.string.trakt_from_trakt))
+                        Text(
+                            text = stringResource(R.string.trakt_backup_note),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        QuietButton(
+                            onClick = onOpenTrakt,
+                            enabled = !state.working,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        ) {
+                            Text(stringResource(R.string.trakt_title))
                         }
                     }
                 }
