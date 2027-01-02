@@ -26,9 +26,6 @@ internal data class CloudOverview(val phones: List<Phone> = emptyList(), val bro
     data class Browser(val id: Long, val device: String, val used: Long)
 }
 
-@Serializable
-internal data class CloudLinkCode(val code: String, val seconds: Long)
-
 /** Finished in a linked browser, and not on any phone yet. */
 @Serializable
 internal data class CloudWatched(
@@ -76,6 +73,9 @@ internal class CloudClient(private val url: String, private val http: OkHttpClie
     private class Removed(val id: Long)
 
     @Serializable
+    private class Link(val code: String)
+
+    @Serializable
     private class Accepted(val seq: Long)
 
     @Serializable
@@ -111,7 +111,9 @@ internal class CloudClient(private val url: String, private val http: OkHttpClie
         return JSON.decodeFromString<Accepted>(send("items", JSON.encodeToString(body), token)).seq
     }
 
-    fun linkCode(token: String): CloudLinkCode = JSON.decodeFromString(send("link-code", "{}", token))
+    /** Types in the code the extension shows, and gets back the browser that was linked. */
+    fun linkBrowser(token: String, code: String): CloudOverview.Browser =
+        JSON.decodeFromString(send("link-browser", JSON.encodeToString(Link(code)), token))
 
     fun removeBrowser(token: String, id: Long) {
         send("remove-browser", JSON.encodeToString(Removed(id)), token)

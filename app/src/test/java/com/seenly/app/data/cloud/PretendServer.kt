@@ -44,6 +44,7 @@ class PretendServer : Interceptor {
     /** What a linked browser handed in: seq, id, title and episode. */
     val watched = mutableListOf<Triple<Long, String, Int>>()
     val browsers = mutableListOf<Long>()
+    private var nextBrowser = 7L
 
     /** The connection breaks before the server hears that the phone kept something. */
     var loseNextKept = false
@@ -82,7 +83,15 @@ class PretendServer : Interceptor {
         }
         if (token !in tokens) return no(401, "signed_out")
         return when {
-            path == "link-code" -> 200 to buildJsonObject { put("code", "ABCD2345"); put("seconds", 600) }
+            path == "link-browser" -> when {
+                text("code") != "ABCD2345" -> no(401, "wrong_code")
+                browsers.size >= 10 -> no(403, "too_many_browsers")
+                else -> {
+                    val id = nextBrowser++
+                    browsers += id
+                    200 to buildJsonObject { put("id", id); put("device", "Firefox (Windows)"); put("used", 5); put("name", name) }
+                }
+            }
             path == "account" -> 200 to buildJsonObject {
                 put("browsers", buildJsonArray { browsers.forEach { add(buildJsonObject { put("id", it); put("device", "Firefox (Windows)"); put("used", 5) }) } })
             }

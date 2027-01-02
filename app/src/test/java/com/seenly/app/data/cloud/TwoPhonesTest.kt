@@ -22,7 +22,6 @@ import com.seenly.app.domain.model.GoalType
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.WatchStatus
 import com.seenly.app.domain.repository.ImportMode
-import com.seenly.app.domain.repository.LinkCode
 import com.seenly.app.domain.repository.LinkedBrowser
 import com.seenly.app.seedMovie
 import com.seenly.app.seedSeries
@@ -313,16 +312,16 @@ class TwoPhonesTest {
     @Test
     fun `linking and unlinking a browser`() = runBlocking {
         bothIn()
-        assertEquals(LinkCode("ABCD2345", 600_000), (a.cloud.newLinkCode() as Outcome.Success).value)
-        server.browsers += 7L
+        assertEquals("wrong_code", a.error(a.cloud.linkBrowser("AAAA2345")))
+        assertEquals(LinkedBrowser(7, "Firefox (Windows)", 5), (a.cloud.linkBrowser("ABCD2345") as Outcome.Success).value)
         assertEquals(listOf(LinkedBrowser(7, "Firefox (Windows)", 5)), (a.cloud.devices() as Outcome.Success).value.browsers)
         assertTrue(a.cloud.unlinkBrowser(7) is Outcome.Success)
         assertTrue((a.cloud.devices() as Outcome.Success).value.browsers.isEmpty())
         server.online = false
-        assertEquals(AppError.Offline, (a.cloud.newLinkCode() as Outcome.Failure).error)
+        assertEquals(AppError.Offline, (a.cloud.linkBrowser("ABCD2345") as Outcome.Failure).error)
     }
 
-    private fun Phone.error(outcome: Outcome<Unit>) = ((outcome as Outcome.Failure).error as AppError.Invalid).message
+    private fun Phone.error(outcome: Outcome<*>) = ((outcome as Outcome.Failure).error as AppError.Invalid).message
 
     private companion object {
         const val PASSWORD = "correct horse"

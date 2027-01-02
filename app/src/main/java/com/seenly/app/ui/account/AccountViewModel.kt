@@ -30,14 +30,11 @@ data class AccountUiState(
     /** A string resource saying what was done. */
     val done: Int? = null,
     val devices: AccountDevices = AccountDevices(),
-    /** On the screen until a browser used it or the user closed it. */
-    val link: LinkOffer? = null,
-    /** The browser that has just used the code. */
+    /** The page for typing in the code shown in the browser. */
+    val linking: Boolean = false,
+    /** The browser that has just been linked with the code. */
     val linked: LinkedBrowser? = null,
 )
-
-/** A code for a browser; it works once, until [until]. */
-data class LinkOffer(val code: String, val until: Long, val valid: Long)
 
 /** The top of the profile. */
 data class ShelfInShort(val titles: List<LibraryEntry> = emptyList(), val minutes: Long = 0, val series: Int = 0, val films: Int = 0)
@@ -106,41 +103,44 @@ class AccountViewModel(container: AppContainer) : ViewModel() {
         return found
     }
 
-    private var linking: Job? = null
-
-    fun linkBrowser() = run {
-        val before = devices()?.browsers.orEmpty().map { it.id }.toSet()
-        knownVideos = tracking.observeVideos().first().map { it.id }.toSet()
-        when (val code = cloud.newLinkCode()) {
-            is Outcome.Failure -> code
-            is Outcome.Success -> {
-                val (letters, valid) = code.value
-                _state.update { it.copy(link = LinkOffer(letters, System.currentTimeMillis() + valid, valid), linked = null) }
-                linking?.cancel()
-                linking = viewModelScope.launch { awaitBrowser(before, code.value.validMillis) }
-                Outcome.Success(Unit)
-            }
-        }
+    /** Opens the page for typing in the code the browser shows. */
+    fun startLink() {
+        _state.update { it.copy(linking = true, linked = null, error = null, done = null) }
     }
 
-    private suspend fun awaitBrowser(before: Set<Long>, validMillis: Long) {
-        repeat((validMillis / LOOK_EVERY_MS).toInt()) {
-            delay(LOOK_EVERY_MS)
-            val new = devices()?.browsers.orEmpty().firstOrNull { it.id !in before } ?: return@repeat
-            _state.update { it.copy(link = null, linked = new, error = null) }
-            // The browser is handing in what it has already.
-            repeat(3) {
-                delay(LOOK_EVERY_MS)
-                cloud.sync()
+    private var linkingJob: Job? = null
+
+    /** Types in the code the browser shows; once it works the browser is linked to this account. */
+    fun linkBrowser(code: String) {
+        if (_state.value.working) return
+        _state.update { it.copy(working = true, error = null, done = null, linked = null) }
+        linkingJob?.cancel()
+        linkingJob = viewModelScope.launch {
+            // What was already on the phone before linking, so only new arrivals are shown.
+            knownVideos = tracking.observeVideos().first().map { it.id }.toSet()
+            when (val result = cloud.linkBrowser(code)) {
+                is Outcome.Failure -> _state.update { it.copy(working = false, error = result.error) }
+                is Outcome.Success -> {
+                    _state.update { it.copy(working = false, linking = false, linked = result.value, error = null) }
+                    loadDevices()
+                    // The browser is handing in what it has already.
+                    repeat(3) {
+                        delay(LOOK_EVERY_MS)
+                        cloud.sync()
+                    }
+                }
             }
-            return
         }
     }
 
     fun closeLink() {
-        // Once a browser is linked, what it brings may still be on its way.
-        if (_state.value.linked == null) linking?.cancel()
-        _state.update { it.copy(link = null, linked = null) }
+        if (_state.value.linked == null) {
+            linkingJob?.cancel()
+            linkingJob = null
+            _state.update { it.copy(linking = false, linked = null, working = false, error = null) }
+        } else {
+            _state.update { it.copy(linking = false, linked = null, error = null) }
+        }
     }
 
     fun unlink(browser: LinkedBrowser) = run(R.string.link_removed) { cloud.unlinkBrowser(browser.id).also { devices() } }

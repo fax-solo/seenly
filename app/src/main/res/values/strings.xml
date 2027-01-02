@@ -495,6 +495,8 @@
     <string name="error_account_tries">Too many tries. Wait a while and try again.</string>
     <string name="error_account_signed_out">You are signed out. Sign in again.</string>
     <string name="error_account_full">The account is full. Your library is still safe on this phone.</string>
+    <string name="error_link_code">That code is not right, or it is older than ten minutes. Press “Link with phone” in the browser for a new one.</string>
+    <string name="error_link_full">Ten browsers are linked already. Unlink one first.</string>
     <string name="extras_watch">Where to watch</string>
     <string name="extras_stream">Stream</string>
     <string name="extras_rent_buy">Rent or buy</string>
@@ -666,18 +668,12 @@
     <string name="profile_safe">Keep your shelf safe</string>
     <string name="profile_new">New account</string>
     <string name="profile_have">I have one</string>
-    <string name="link_your_code">Your code</string>
-    <plurals name="link_works_for">
-        <item quantity="one">Works for %1$d more minute, once</item>
-        <item quantity="other">Works for %1$d more minutes, once</item>
-    </plurals>
-    <string name="link_ran_out">This code ran out. Ask for a new one below.</string>
-    <string name="link_step_one">On the computer, click the Seenly button in the browser.</string>
-    <string name="link_step_two">Type this code under “Link to your phone”.</string>
-    <string name="link_step_three">Press Link. This page changes by itself.</string>
+    <string name="link_code_title">Code from the browser</string>
+    <string name="link_code_about">In the browser, press “Link with phone” to show a code. Type it here. It works once, for ten minutes.</string>
+    <string name="link_code_label">Eight-letter code</string>
+    <string name="link_action">Link</string>
     <string name="link_sends_title">What the browser sends</string>
     <string name="link_sends">Title, season, episode, length and time of what you finish. Not the sites you visit. It cannot see your shelf.</string>
-    <string name="link_new_code">New code</string>
     <string name="link_done_title">%1$s is linked</string>
     <string name="link_done_about">What you finish there is marked as seen here.</string>
     <string name="link_arrived">Just arrived</string>

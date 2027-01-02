@@ -74,8 +74,9 @@ const FROM_POPUP = {
   change: (message) => (Object.hasOwn(CHANGES, message.change)
     ? serial(async () => api.storage.local.set(CHANGES[message.change](await load(), message)))
       .then(() => (message.change === 'finish' ? phone.send() : null)) : null),
-  link: ({ code }) => phone.join(code),
-  refused: () => phone.decided(false),
+  'link-start': () => phone.startLink(),
+  'link-check': () => phone.checkLink(),
+  refused: () => phone.refused(),
   unlink: () => phone.leave(),
   send: () => phone.send(),
 };
@@ -88,9 +89,8 @@ api.runtime.onMessage.addListener((message, sender, reply) => {
   return true;
 });
 
-api.permissions.onAdded.addListener(() => phone.decided(true).then(phone.send));
-/** What could not be sent before the browser closed. */
-api.runtime.onStartup.addListener(() => phone.send());
+api.permissions.onAdded.addListener(() => phone.send());
+api.runtime.onStartup.addListener(() => phone.checkLink().then(() => phone.send()));
 
 /** Up to 0.2 this kept reports for a program on the PC, and "ignored" was the list of sites. */
 api.runtime.onInstalled.addListener(() => serial(async () => {

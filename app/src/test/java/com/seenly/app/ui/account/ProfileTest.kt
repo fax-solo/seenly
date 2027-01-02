@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.seenly.app.AppContainer
@@ -104,14 +105,18 @@ class ProfileTest {
     }
 
     @Test
-    fun `a browser is linked with a code, and what it brings shows up at once`() {
+    fun `a browser is linked with the code it shows, and what it brings shows up at once`() {
         enter()
         tap(hasText("Link a browser"))
-        see(hasContentDescription("A B C D 2 3 4 5"))
-        see(hasText("Works for 10 more minutes, once"))
+        see(hasText("Code from the browser"))
 
         server.watched += Triple(1L, "Harbour Lights", 2)
-        server.browsers += 7L
+        compose.onNode(hasSetTextAction() and hasText("Eight-letter code")).performScrollTo().performTextInput("AAAA2345")
+        tap(hasText("Link"))
+        see(hasText("That code is not right", substring = true))
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextClearance()
+        compose.onNode(hasSetTextAction()).performTextInput("ABCD2345")
+        tap(hasText("Link"))
         see(hasText("Firefox (Windows) is linked"))
         see(hasText("Harbour Lights") and hasClickAction())
         see(hasText("pisode 2 · Seen", substring = true))
@@ -129,7 +134,7 @@ class ProfileTest {
     fun `back leaves the code, and signing out leaves the library`() {
         enter()
         tap(hasText("Link a browser"))
-        see(hasContentDescription("A B C D 2 3 4 5"))
+        see(hasText("Code from the browser"))
         compose.onNode(hasContentDescription("Back")).performClick()
         see(hasText("sam"))
         assertEquals(emptyList<String>(), opened)

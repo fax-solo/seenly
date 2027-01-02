@@ -495,6 +495,8 @@
     <string name="error_account_tries">محاولات كثيرة جدًا. انتظر قليلًا ثم حاول من جديد.</string>
     <string name="error_account_signed_out">تم تسجيل خروجك. سجّل الدخول من جديد.</string>
     <string name="error_account_full">الحساب ممتلئ. مكتبتك ما زالت آمنة على هذا الهاتف.</string>
+    <string name="error_link_code">هذا الرمز غير صحيح، أو مضى عليه أكثر من عشر دقائق. اضغط «Link with phone» في المتصفح للحصول على رمز جديد.</string>
+    <string name="error_link_full">هناك عشرة متصفحات مربوطة بالفعل. أزل ربط أحدها أولًا.</string>
     <string name="extras_watch">أين تشاهده</string>
     <string name="extras_stream">بث</string>
     <string name="extras_rent_buy">استئجار أو شراء</string>
@@ -742,22 +744,12 @@
     <string name="profile_safe">احفظ رفّك</string>
     <string name="profile_new">حساب جديد</string>
     <string name="profile_have">لديّ حساب</string>
-    <string name="link_your_code">رمزك</string>
-    <plurals name="link_works_for">
-        <item quantity="zero">انتهى الرمز</item>
-        <item quantity="one">يعمل لدقيقة أخرى، مرة واحدة</item>
-        <item quantity="two">يعمل لدقيقتين أخريين، مرة واحدة</item>
-        <item quantity="few">يعمل لـ%1$d دقائق أخرى، مرة واحدة</item>
-        <item quantity="many">يعمل لـ%1$d دقيقة أخرى، مرة واحدة</item>
-        <item quantity="other">يعمل لـ%1$d دقيقة أخرى، مرة واحدة</item>
-    </plurals>
-    <string name="link_ran_out">انتهى هذا الرمز. اطلب رمزًا جديدًا في الأسفل.</string>
-    <string name="link_step_one">على الكمبيوتر، اضغط زر Seenly في المتصفح.</string>
-    <string name="link_step_two">اكتب هذا الرمز تحت “Link to your phone”.</string>
-    <string name="link_step_three">اضغط Link. ستتغير هذه الصفحة وحدها.</string>
+    <string name="link_code_title">الرمز من المتصفح</string>
+    <string name="link_code_about">في المتصفح، اضغط «Link with phone» ليظهر الرمز. اكتبه هنا. يعمل مرة واحدة، لمدة عشر دقائق.</string>
+    <string name="link_code_label">الرمز المكوّن من ثمانية أحرف</string>
+    <string name="link_action">ربط</string>
     <string name="link_sends_title">ما الذي يرسله المتصفح</string>
     <string name="link_sends">الاسم والموسم والحلقة والمدة ووقت ما تنهيه. لا يرسل المواقع التي تزورها، ولا يستطيع رؤية رفّك.</string>
-    <string name="link_new_code">رمز جديد</string>
     <string name="link_done_title">تم ربط %1$s</string>
     <string name="link_done_about">ما تنهيه هناك يُعلَّم هنا كمُشاهَد.</string>
     <string name="link_arrived">وصل الآن</string>

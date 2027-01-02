@@ -60,8 +60,9 @@ async function route(request, env) {
     case 'POST /v1/delete-account': return deleteAccount(await owner(request, db), await read(request), request, db);
     case 'GET /v1/items': return pull(await owner(request, db), url, db);
     case 'POST /v1/items': return push(await owner(request, db), await read(request), db);
-    case 'POST /v1/link-code': return newCode(await owner(request, db), db);
-    case 'POST /v1/link': return link(await read(request), request, db);
+    case 'POST /v1/browser-codes': return browserCode(await read(request), request, db);
+    case 'POST /v1/browser-codes/status': return browserCodeStatus(await read(request), request, db);
+    case 'POST /v1/link-browser': return linkBrowser(await owner(request, db), await read(request), request, db);
     case 'POST /v1/unlink': return unlink(await browser(request, db), db);
     case 'POST /v1/remove-browser': return removeBrowser(await owner(request, db), await read(request), db);
     case 'POST /v1/watched': return handIn(await browser(request, db), await read(request), db);
@@ -142,7 +143,7 @@ async function signOut(me, body, db) {
 
 async function deleteAccount(me, body, request, db) {
   await checked(db, request, me.name, 'login', validKey(body.login));
-  await db.batch(['item', 'session', 'link_code', 'browser', 'watched'].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).bind(me.id))
+  await db.batch(['item', 'session', 'browser', 'watched'].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).bind(me.id))
     .concat(db.prepare('DELETE FROM account WHERE id = ?').bind(me.id)));
   return {};
 }
@@ -266,45 +267,74 @@ async function push(me, body, db) {
 
 // --- Linked browsers ---
 
-const unlinkAll = (db, account) => ['link_code', 'browser'].map((table) => db.prepare(`DELETE FROM ${table} WHERE account = ?`).bind(account));
+const unlinkAll = (db, account) => [db.prepare('DELETE FROM browser WHERE account = ?').bind(account)];
 
-/** Replaces the code shown before, so only the one on the screen works. */
-async function newCode(me, db) {
-  await count(db, `code:${me.id}`, 30, HOUR);
-  // Bytes that would make some letters likelier than others are thrown away.
+/** Letters without look-alikes, so a code read from one screen and typed on another is unambiguous. */
+function makeCode() {
   let code = '';
   while (code.length < 8) {
     for (const byte of crypto.getRandomValues(new Uint8Array(16))) {
       if (byte < 256 - (256 % CODE_LETTERS.length) && code.length < 8) code += CODE_LETTERS[byte % CODE_LETTERS.length];
     }
   }
-  const now = Date.now(), until = now + CODE_LIFE;
-  await db.batch([
-    db.prepare('DELETE FROM link_code WHERE account = ? OR until < ?').bind(me.id, now),
-    db.prepare('INSERT INTO link_code (code, account, until) VALUES (?, ?, ?)').bind(await codeHash(code), me.id, until),
-  ]);
-  return { code, seconds: CODE_LIFE / 1000 };
+  return code;
 }
 const codeHash = (code) => sha(`link:${code}`);
+const normalizeCode = (value) => (typeof value === 'string' ? value.toUpperCase().replace(/[\s-]/g, '') : '');
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-/** The browser types the code once and gets a token that can only hand in what was watched. */
-async function link(body, request, db) {
+/** The browser asks for a code to show; the phone types it in to approve this browser. */
+async function browserCode(body, request, db) {
   const from = await visitor(request);
-  await count(db, `link:${from}`, 10, 15 * MINUTE);
-  const code = typeof body.code === 'string' ? body.code.toUpperCase().replace(/[\s-]/g, '') : '';
-  // Taken out in the same step, so it works once even when typed in two browsers together.
-  const found = CODE.test(code) && await db.prepare('DELETE FROM link_code WHERE code = ? AND until > ? RETURNING account')
-    .bind(await codeHash(code), Date.now()).first();
-  if (!found) refuse(401, 'wrong_code');
-  const token = random(32), now = Date.now();
+  await count(db, `browser-code:${from}`, 60, HOUR);
+  const now = Date.now(), until = now + CODE_LIFE, code = makeCode(), token = random(32);
+  await db.batch([
+    db.prepare('DELETE FROM browser_code WHERE until < ?').bind(now),
+    db.prepare('INSERT INTO browser_code (code, token, device, until) VALUES (?, ?, ?, ?)')
+      .bind(await codeHash(code), await sha(token), label(body?.device) || 'Browser', until),
+  ]);
+  return { code, token, seconds: CODE_LIFE / 1000 };
+}
+
+/** The browser asks whether the phone has typed in its code yet. */
+async function browserCodeStatus(body, request, db) {
+  const from = await visitor(request);
+  await count(db, `browser-code-status:${from}`, 900, 15 * MINUTE);
+  const code = normalizeCode(body?.code), token = typeof body?.token === 'string' && TOKEN.test(body.token) ? body.token : '';
+  if (!CODE.test(code) || !token) refuse(401, 'wrong_code');
+  const linked = await db.prepare(
+    'SELECT a.name FROM browser b JOIN account a ON a.id = b.account WHERE b.token = ?',
+  ).bind(await sha(token)).first();
+  if (linked) return { linked: true, name: linked.name };
+  const pending = await db.prepare('SELECT until FROM browser_code WHERE code = ? AND token = ?')
+    .bind(await codeHash(code), await sha(token)).first();
+  if (!pending) refuse(401, 'wrong_code');
+  return { linked: false, expired: pending.until <= Date.now() };
+}
+
+/** The phone types in the code the browser shows; the browser is linked to this account. */
+async function linkBrowser(me, body, request, db) {
+  const from = await visitor(request);
+  await count(db, `link-browser:${from}`, 10, 15 * MINUTE);
+  const code = normalizeCode(body?.code);
+  const now = Date.now(), hash = CODE.test(code) ? await codeHash(code) : null;
+  // Taken out in the same step only when the account has room, so a full account does not burn the code.
+  const found = hash && await db.prepare(
+    `DELETE FROM browser_code WHERE code = ?1 AND until > ?2
+       AND (SELECT COUNT(*) FROM browser WHERE account = ?3) < ${MAX_BROWSERS}
+     RETURNING token, device`,
+  ).bind(hash, now, me.id).first();
+  if (!found) {
+    const waiting = hash && await db.prepare('SELECT 1 FROM browser_code WHERE code = ? AND until > ?').bind(hash, now).first();
+    refuse(waiting ? 403 : 401, waiting ? 'too_many_browsers' : 'wrong_code');
+  }
   const made = await db.prepare(
     `INSERT INTO browser (token, account, device, created, used)
      SELECT ?1, ?2, ?3, ?4, ?4 WHERE (SELECT COUNT(*) FROM browser WHERE account = ?2) < ${MAX_BROWSERS} RETURNING id`,
-  ).bind(await sha(token), found.account, label(body.device) || 'Browser', now).first();
+  ).bind(found.token, me.id, found.device, now).first();
   if (!made) refuse(403, 'too_many_browsers');
-  await db.prepare('DELETE FROM attempt WHERE who = ?').bind(`link:${from}`).run();
-  const { name } = await db.prepare('SELECT name FROM account WHERE id = ?').bind(found.account).first();
-  return { token, name };
+  await db.prepare('DELETE FROM attempt WHERE who = ?').bind(`link-browser:${from}`).run();
+  return { id: made.id, device: found.device, used: now, name: me.name };
 }
 
 /** The linked browser that is asking. A phone's token does not work here, nor this one there. */

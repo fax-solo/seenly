@@ -45,10 +45,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,15 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
@@ -79,8 +73,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.seenly.app.AppContainer
 import com.seenly.app.BuildConfig
@@ -107,12 +101,12 @@ import com.seenly.app.ui.library.ShelfStrip
 import com.seenly.app.ui.seenlyViewModel
 import com.seenly.app.ui.tapes.PictureTape
 import com.seenly.app.ui.tapes.Tape
-import com.seenly.app.ui.tapes.filled
 import com.seenly.app.ui.theme.Ink
 import com.seenly.app.ui.theme.snug
 import kotlinx.coroutines.delay
 
 private val EDGE = 16.dp
+private const val CODE_LENGTH = 8
 
 /** Text buttons that line up with the text above them. */
 private val NoSides = PaddingValues(vertical = 8.dp)
@@ -134,11 +128,11 @@ fun ProfileScreen(
     val account by viewModel.account.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shelf by viewModel.shelf.collectAsStateWithLifecycle()
-    val link = state.link
+    val linking = state.linking
     val linked = state.linked
     val scroll = rememberScrollState()
     // Each of these is a page of its own, so it starts at its top. Coming back from another page keeps the place.
-    val part = listOf(link == null, linked == null, account.signedIn, account.recoveryCode == null).joinToString()
+    val part = listOf(!linking, linked == null, account.signedIn, account.recoveryCode == null).joinToString()
     var shown by rememberSaveable { mutableStateOf(part) }
     LaunchedEffect(part) {
         if (part != shown) {
@@ -146,14 +140,14 @@ fun ProfileScreen(
             scroll.scrollTo(0)
         }
     }
-    BackHandler(enabled = link != null || linked != null, onBack = viewModel::closeLink)
+    BackHandler(enabled = linking || linked != null, onBack = viewModel::closeLink)
 
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(
-            title = stringResource(if (link != null) R.string.link_browser else if (linked != null) R.string.link_title else R.string.profile_title),
-            onBack = if (link != null || linked != null) viewModel::closeLink else onBack,
+            title = stringResource(if (linking) R.string.link_browser else if (linked != null) R.string.link_title else R.string.profile_title),
+            onBack = if (linking || linked != null) viewModel::closeLink else onBack,
         ) {
-            if (link == null && linked == null) RoundButton(Icons.Rounded.Settings, stringResource(R.string.settings_title), onOpenSettings)
+            if (!linking && linked == null) RoundButton(Icons.Rounded.Settings, stringResource(R.string.settings_title), onOpenSettings)
         }
         if (state.working || account.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         appErrorText(state.error)?.let { ErrorBanner(message = it, onDismiss = viewModel::dismiss) }
@@ -164,7 +158,7 @@ fun ProfileScreen(
             val code = account.recoveryCode
             when {
                 account.signedIn && code != null -> RecoveryCode(code, viewModel::codeKept)
-                account.signedIn && link != null -> LinkPage(link, idle = !state.working, onNewCode = viewModel::linkBrowser)
+                account.signedIn && linking -> LinkPage(idle = !state.working, onLink = viewModel::linkBrowser)
                 account.signedIn && linked != null -> LinkedPage(linked, viewModel, onOpenTracking, onOpenMedia)
                 else -> {
                     if (account.signedIn) {
@@ -356,7 +350,7 @@ private fun ColumnScope.SignedIn(account: AccountState, state: AccountUiState, v
                     TextButton(onClick = { viewModel.unlink(browser) }, enabled = idle) { Text(stringResource(R.string.link_remove)) }
                 }
             }
-            MainButton(onClick = viewModel::linkBrowser, enabled = idle, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            MainButton(onClick = viewModel::startLink, enabled = idle, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text(stringResource(R.string.link_browser))
             }
         }
@@ -426,57 +420,42 @@ private fun Line(label: Int, note: Int? = null, enabled: Boolean = true, danger:
     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The code in large letters on a tape that empties while it runs out. The page changes by itself once a browser used it. */
+/** The code shown in the browser is typed in here; the page changes once the phone accepts it. */
 @Composable
-private fun ColumnScope.LinkPage(link: LinkOffer, idle: Boolean, onNewCode: () -> Unit) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(link) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val left = (link.until - now).coerceAtLeast(0)
-    val tape = Tape.YELLOW
+private fun ColumnScope.LinkPage(idle: Boolean, onLink: (String) -> Unit) {
+    var code by rememberSaveable { mutableStateOf("") }
+    val ready = idle && code.length == CODE_LENGTH
+    val go = { if (ready) onLink(code) }
     Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(tape.pale).filled({ left / link.valid.toFloat() }, tape.strong).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Tape.YELLOW.pale).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(stringResource(R.string.link_your_code), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Ink)
-        CodeBoxes(link.code, tape.strong)
-        val minutes = ((left + 59_999) / 60_000).toInt()
-        Text(
-            if (left > 0) pluralStringResource(R.plurals.link_works_for, minutes, minutes) else stringResource(R.string.link_ran_out),
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Ink,
-        )
+        Text(stringResource(R.string.link_code_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text(stringResource(R.string.link_code_about), style = MaterialTheme.typography.bodyMedium, color = Ink)
     }
-    listOf(Tape.RED to R.string.link_step_one, Tape.SKY to R.string.link_step_two, Tape.GREEN to R.string.link_step_three).forEachIndexed { at, (color, text) ->
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(color.strong, MaterialTheme.shapes.extraSmall), contentAlignment = Alignment.Center) {
-                Text(formatNumber(at + 1), style = MaterialTheme.typography.titleLarge, color = Ink)
-            }
-            Text(stringResource(text), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        }
+    OutlinedTextField(
+        value = code,
+        onValueChange = { typed -> code = typed.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(CODE_LENGTH) },
+        label = { Text(stringResource(R.string.link_code_label)) },
+        placeholder = { Text("XXXX-XXXX") },
+        singleLine = true,
+        enabled = idle,
+        textStyle = MaterialTheme.typography.headlineSmall.copy(textDirection = TextDirection.Ltr, letterSpacing = 0.12.em),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Ascii,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { go() }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    MainButton(onClick = go, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+        Text(stringResource(R.string.link_action))
     }
     Column {
         BlockTitle(stringResource(R.string.link_sends_title))
         Text(stringResource(R.string.link_sends), style = MaterialTheme.typography.bodyLarge)
-    }
-    QuietButton(onClick = onNewCode, enabled = idle, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.link_new_code)) }
-}
-
-/** Letter by letter, always from left to right, and read out letter by letter too. */
-@Composable
-private fun CodeBoxes(code: String, color: Color) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-    val spoken = code.toList().joinToString(" ")
-    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        code.forEachIndexed { at, letter ->
-            if (at == code.length / 2) Text("-", style = MaterialTheme.typography.headlineMedium, color = Ink)
-            Box(Modifier.weight(1f).height(60.dp).background(Ink, MaterialTheme.shapes.extraSmall), contentAlignment = Alignment.Center) {
-                // The boxes have a fixed size, so the letters have one too.
-                Text(letter.toString(), style = MaterialTheme.typography.headlineMedium, fontSize = with(LocalDensity.current) { 28.dp.toSp() }, color = color, maxLines = 1, softWrap = false)
-            }
-        }
     }
 }
 

@@ -13,7 +13,6 @@ import com.seenly.app.domain.repository.AccountDevices
 import com.seenly.app.domain.repository.AccountState
 import com.seenly.app.domain.repository.CatalogRepository
 import com.seenly.app.domain.repository.CloudRepository
-import com.seenly.app.domain.repository.LinkCode
 import com.seenly.app.domain.repository.LinkedBrowser
 import com.seenly.app.domain.repository.SignedInPhone
 import kotlinx.coroutines.CancellationException
@@ -216,8 +215,8 @@ internal class CloudRepositoryImpl(
         )
     }
 
-    override suspend fun newLinkCode(): Outcome<LinkCode> = signedIn { client, token ->
-        client.linkCode(token).let { LinkCode(it.code, it.seconds * 1000) }
+    override suspend fun linkBrowser(code: String): Outcome<LinkedBrowser> = signedIn { client, token ->
+        client.linkBrowser(token, code).let { LinkedBrowser(it.id, it.device, it.used) }
     }
 
     override suspend fun unlinkBrowser(id: Long): Outcome<Unit> = signedIn { client, token -> client.removeBrowser(token, id) }

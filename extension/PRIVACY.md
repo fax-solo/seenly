@@ -32,8 +32,9 @@ Your browser does not encrypt this storage itself: someone who can use your comp
 
 ## If you link it to your phone
 
-Linking is off until you type a code from the Seenly app into the extension. Firefox also asks for your
-permission. From then on, the extension sends this to your Seenly account:
+Linking is off until you press "Link with phone" in the extension and type the code it shows into the
+Seenly app. Firefox also asks for your permission. From then on, the extension sends this to your Seenly
+account:
 
 - the title, season, episode, length and time of each episode or film you finish, and of those already in
   your Seen list

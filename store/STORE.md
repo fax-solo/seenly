@@ -69,7 +69,7 @@ Seenly only remembers what you watch. It does not play, find or download videos.
 ```text
 No account is needed. To test: open a page that plays a video of 4 minutes or longer with a title such as "Dark S1 E3", let it play for about 20 seconds and open the toolbar button. It shows the title and the percentage played. At 80% it moves to "Seen". Seeking does not count; a higher playback speed does.
 
-Access to all sites is needed because the video can be on any site, often in a frame from another one. content.js only measures the playing video and reads the page's title. The extension makes no network requests until the user links it to the Seenly phone app ("Link to your phone" in the popup) with a one-time code from that app. This is optional and uses Firefox's data consent (optional: websiteContent, websiteActivity). link.js then sends the title, season, episode, length and time of finished videos to the address in server.json, and nothing else. It does not fetch code. parse.js holds the title rules, tracker.js the counting rules. No libraries, no build step.
+Access to all sites is needed because the video can be on any site, often in a frame from another one. content.js only measures the playing video and reads the page's title. The extension makes no network requests until the user links it to the Seenly phone app ("Link with phone" in the popup shows a one-time code to type into the app). This is optional and uses Firefox's data consent (optional: websiteContent, websiteActivity). link.js then sends the title, season, episode, length and time of finished videos to the address in server.json, and nothing else. It does not fetch code. parse.js holds the title rules, tracker.js the counting rules. No libraries, no build step.
 ```
 
 ---

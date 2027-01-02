@@ -17,9 +17,6 @@ data class AccountState(
     val recoveryCode: String? = null,
 )
 
-/** What to type into the browser extension, once, to link it. */
-data class LinkCode(val code: String, val validMillis: Long)
-
 data class LinkedBrowser(val id: Long, val name: String, val lastUsedAt: Long)
 
 data class AccountDevices(val phones: List<SignedInPhone> = emptyList(), val browsers: List<LinkedBrowser> = emptyList())
@@ -43,8 +40,8 @@ interface CloudRepository {
     suspend fun setSavesNotes(on: Boolean): Outcome<Unit>
     suspend fun devices(): Outcome<AccountDevices>
 
-    /** A linked browser can hand in what was watched there, and nothing else. */
-    suspend fun newLinkCode(): Outcome<LinkCode>
+    /** Types in the code the extension shows. A linked browser can then hand in what was watched there, and nothing else. */
+    suspend fun linkBrowser(code: String): Outcome<LinkedBrowser>
     suspend fun unlinkBrowser(id: Long): Outcome<Unit>
     suspend fun download(to: Uri): Outcome<Unit>
 

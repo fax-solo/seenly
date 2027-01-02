@@ -8,15 +8,22 @@
   </header>
   <section id="access" class="card" hidden><p>Seenly needs permission to see videos on the sites you visit.</p><button id="grant">Allow access</button></section>
   <section id="now" aria-live="polite"><p class="quiet">Checking…</p></section>
-  <section id="join" class="yellow" hidden>
-    <h2>Link to your phone</h2>
-    <p>In the Seenly app: Diary, the person button, then “Link a browser”. Type the code:</p>
-    <form id="join-form">
-      <input id="code" type="text" maxlength="12" placeholder="XXXX-XXXX" aria-label="Code from the phone" autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <button id="join-button">Link</button>
-    </form>
-    <p id="join-error" class="problem" role="alert" hidden></p>
-    <p class="small">Linking sends the title, season, episode, length and time of everything in your Seen list, and of what you finish later, and whether it was on an anime site, to your Seenly account. Never which site it was.</p>
+  <section id="join" class="yellow" data-open="false" hidden>
+    <button id="join-toggle" class="join-toggle" type="button" aria-expanded="false" aria-controls="join-body">
+      <span>Link with phone</span>
+      <span class="join-chevron" aria-hidden="true"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M4.5 7.5 10 13l5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </button>
+    <div id="join-body" class="join-body" aria-hidden="true" inert>
+      <div class="join-inner">
+        <p class="join-lead">On your phone, open Seenly, go to <b>Profile</b> and press <b>Link a browser</b>. Then type this code:</p>
+        <div id="join-code" class="join-code" aria-live="polite"></div>
+        <div class="join-meta"><span id="join-expiry"></span><span id="join-wait" class="join-wait"><i></i><span id="join-wait-text">Waiting for your phone</span></span></div>
+        <div class="join-bar" aria-hidden="true"><span id="join-bar-fill"></span></div>
+        <p id="join-error" class="problem" role="alert" hidden></p>
+        <button id="pair-again" class="join-again" type="button" hidden>New code</button>
+        <p class="small">Linking sends the title, season, episode, length and time of everything in your Seen list, and of what you finish later, and whether it was on an anime site, to your Seenly account. Never which site it was.</p>
+      </div>
+    </div>
   </section>
   <section>
     <div class="line"><h2>Seen</h2><span id="count" class="quiet"></span></div>

@@ -50,6 +50,8 @@ fun codeErrorText(code: String?): String = when (code) {
     "too_many_tries" -> stringResource(R.string.error_account_tries)
     "signed_out" -> stringResource(R.string.error_account_signed_out)
     "account_full", "too_large" -> stringResource(R.string.error_account_full)
+    "wrong_code" -> stringResource(R.string.error_link_code)
+    "too_many_browsers" -> stringResource(R.string.error_link_full)
     "empty_title", "empty_list_name" -> stringResource(R.string.error_empty_value)
     "duplicate_title" -> stringResource(R.string.error_duplicate_title)
     "duplicate_list" -> stringResource(R.string.error_duplicate_list)

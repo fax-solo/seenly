@@ -38,13 +38,14 @@ CREATE TABLE IF NOT EXISTS attempt (
 );
 CREATE INDEX IF NOT EXISTS attempt_until ON attempt(until);
 
--- A code the phone shows for ten minutes; typing it into the browser extension links the two.
-CREATE TABLE IF NOT EXISTS link_code (
+-- A code the browser extension shows for ten minutes; the phone types it in to link that browser.
+CREATE TABLE IF NOT EXISTS browser_code (
   code TEXT PRIMARY KEY,        -- scrambled
-  account INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,   -- scrambled token the browser keeps and uses once linked
+  device TEXT NOT NULL,
   until INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS link_code_account ON link_code(account);
+CREATE INDEX IF NOT EXISTS browser_code_until ON browser_code(until);
 
 -- Linked browsers. Their token can only hand in what was watched, never read or change anything.
 CREATE TABLE IF NOT EXISTS browser (

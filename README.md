@@ -93,7 +93,7 @@ It stays installed after a restart. Do not delete or move the folder: Chrome rea
 | A newer version | Replace the folder with the new one, then press the reload arrow on the extensions page. |
 
 The pictures show an extension linked to a phone. A copy loaded straight from the public source folder has no
-`extension/server.json`, so it keeps its own list and does not show "Link to your phone". See
+`extension/server.json`, so it keeps its own list and does not show "Link with phone". See
 [Sync the extension with your phone](#sync-the-extension-with-your-phone) for what is needed and the steps.
 
 ### Sync the extension with your phone
@@ -122,20 +122,20 @@ taken out of the phone's library, and the browser keeps its own "Seen" list as w
    ```
 
    Git leaves this file out of the public source, so a copy loaded directly from the ZIP does not show
-   **Link to your phone**. `node store/pack.mjs` includes `server.json` in the store packages when the file is
+   **Link with phone**. `node store/pack.mjs` includes `server.json` in the store packages when the file is
    present. Both the phone and the extension must use the same server.
 
 **Link the browser (one time per browser)**
 
-1. On the phone, open **Profile**, make sure you are signed in, and press **Link a browser** under
-   **Linked browsers**. A one-time code such as `ABCD-2345` appears. It works once for 10 minutes, and only
-   the newest code works. Leave this page open: it changes by itself when the browser uses the code.
-2. On the computer, press the **Seenly** button beside the address bar and find **Link to your phone**.
-3. Type the code from the phone (the dash is optional) and press **Link**. In Firefox, allow the permission to
-   send browsing activity when it asks.
-4. The phone changes by itself to "*browser* is linked" and shows what the browser handed in under
-   **Just arrived**. Everything already in the browser's **Seen** list is sent at this point, and anything you
-   finish later is sent automatically.
+1. On the computer, press the **Seenly** button beside the address bar and press **Link with phone**.
+   In Firefox, allow the permission to send browsing activity when it asks. A one-time code such as
+   `ABCD-2345` appears. It works once for 10 minutes.
+2. On the phone, open **Profile**, make sure you are signed in, and press **Link a browser** under
+   **Linked browsers**.
+3. Type the code from the browser (the dash is optional) and press **Link**.
+4. The phone changes to "*browser* is linked" and shows what the browser handed in under **Just arrived**.
+   The browser updates by itself to **Linked to *name*** and sends everything already in its **Seen** list;
+   anything you finish later is sent automatically.
 5. Press **Done**. The browser stays listed under **Linked browsers**; you can unlink it there at any time.
 
 **What happens on the phone**
@@ -164,9 +164,9 @@ taken out of the phone's library, and the browser keeps its own "Seen" list as w
 
 | Problem | What to do |
 |---|---|
-| No **Link to your phone** in the extension | The extension is older than 0.4.0, or `extension/server.json` is missing or has no `url`. Add the file to the extension folder and reload the extension on its extensions page. |
+| No **Link with phone** in the extension | The extension is older than 0.4.0, or `extension/server.json` is missing or has no `url`. Add the file to the extension folder and reload the extension on its extensions page. |
 | No account section on the phone | That build has no account server. Install the official 1.7.1+ APK, or build with `-Pseenly.cloud=https://...`. Use the same server in `extension/server.json`. |
-| "That code is not right, or it is older than ten minutes" | Press **New code** on the phone and type the newest code. A code works only once and only for 10 minutes. |
+| "That code is not right, or it is older than ten minutes" | Press **New code** in the browser (under **Link with phone**) and type the newest code on the phone. A code works only once and only for 10 minutes. |
 | "The link was ended on the phone" | The browser was unlinked, or the account password changed. Press **Link a browser** for a new code. |
 | "Ten browsers are linked already" | Unlink one under **Profile → Linked browsers**, then link again. |
 | Firefox says it needs permission, or sending is switched off | Allow the website content/activity permission for Seenly in Firefox's add-on settings, or link again and accept the permission prompt. |
@@ -495,8 +495,8 @@ you have seen.
   parts, adverts, episodes under 4 minutes, films under 40, and sites such as YouTube are left out.
 - Everything stays in the browser unless you link it, and removing the extension deletes it. Firefox switches the
   extension off when it closes, until Mozilla has signed it: load it again and the list is back.
-- **Linking it to the phone** (0.4.0) is optional: on the phone, "Link a browser" in the Profile
-  shows a one-time code; type it under "Link to your phone" in the extension. Finished titles then go
+- **Linking it to the phone** (0.4.0) is optional: **Link with phone** in the extension shows a
+  one-time code; type it under **Link a browser** in the phone's Profile. Finished titles then go
   through the account server to the phone, which marks them as seen, or asks when it does not know the
   name. A linked browser can only hand in titles; it cannot read the library. This needs an app built
   with the server address and `extension/server.json` in the extension. Step-by-step instructions,
