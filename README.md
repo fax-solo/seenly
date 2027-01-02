@@ -11,8 +11,9 @@ series, movies, and documentaries. It is built with Kotlin and Jetpack Compose,
 stores everything in a local Room database, and never requires an account,
 backend, analytics service, or cloud sync.
 
-[Download the latest build](https://github.com/fax-solo/seenly/releases/latest) ·
-[Build from source](#build-and-install) ·
+[Download the app](https://github.com/fax-solo/seenly/releases/latest) ·
+[Install the browser extension](#browser-extension-chrome-and-firefox) ·
+[Build from source](#build-from-source) ·
 [Report a bug](https://github.com/fax-solo/seenly/issues)
 
 > [!NOTE]
@@ -20,10 +21,163 @@ backend, analytics service, or cloud sync.
 > test build (`com.seenly.app.debug`): it stays installed beside the new one, and its library
 > moves over with a backup.
 
-**Version:** 1.5.1  
+**Version:** 1.7.1  
 **Package:** `com.seenly.app` (debug builds use `com.seenly.app.debug`)  
 **Minimum Android:** 8.0 / API 26  
 **Compile and target SDK:** 36
+
+| Shelf | Diary | Profile |
+|:---:|:---:|:---:|
+| <img src="docs/pictures/shelf.png" width="240" alt="The shelf: every title is a coloured tape, filled as far as it was watched"> | <img src="docs/pictures/diary.png" width="240" alt="The diary: what was watched on each of the last seven days"> | <img src="docs/pictures/profile.png" width="240" alt="The profile: totals, and a new account with a name and a password"> |
+
+---
+
+## Install
+
+### Phone app (Android)
+
+1. Open [Releases](https://github.com/fax-solo/seenly/releases/latest) on the phone.
+2. Download `seenly-<version>.apk` and open it.
+3. If Android asks, allow your browser or file manager to install apps. It needs Android 8.0 or newer.
+
+A new version installs over the old one and keeps your library. `SHA256SUMS` is for checking the download.
+
+### Browser extension (Chrome and Firefox)
+
+The extension notices the episodes and films you watch on the computer. It is installed from a folder,
+without a store, and works without the phone app or an account.
+
+<img src="store/pictures/1-playing.png" width="720" alt="A video in the browser, with the Seenly window showing the episode and how much was watched">
+
+**First, get the folder (for both browsers)**
+
+1. Download [this project as a ZIP](https://github.com/fax-solo/seenly/archive/refs/heads/main.zip).
+2. Right-click the ZIP and choose **Extract All**.
+3. Move the extracted folder to a place where it can stay, such as Documents. The part you need is the
+   folder **`extension`** inside it.
+
+**Chrome, Edge or Brave** (version 121 or newer)
+
+1. Type `chrome://extensions` in the address bar and press Enter.
+2. Turn on **Developer mode**, at the top right (in Edge: on the left).
+3. Press **Load unpacked** and choose the folder `extension`.
+4. Press the puzzle piece beside the address bar and pin **Seenly**.
+
+It stays installed after a restart. Do not delete or move the folder: Chrome reads the extension from it.
+
+**Firefox** (version 128 or newer)
+
+1. Type `about:debugging#/runtime/this-firefox` in the address bar and press Enter.
+2. Press **Load Temporary Add-on…**.
+3. Open the folder `extension` and choose the file **`manifest.json`**.
+4. Press the puzzle piece beside the address bar and open **Seenly**. If it shows **Allow access**, press it.
+
+> [!IMPORTANT]
+> Firefox removes an extension loaded this way when it closes, because Mozilla has not signed it yet.
+> Repeat the steps after each start; your list of watched titles is still there.
+
+**Check that it works**
+
+1. Reload pages that were already open.
+2. Play an episode or film. Clips, short videos and YouTube are left out.
+3. Press the Seenly button: the title is there under "Playing now". It moves to "Seen" once 80% was played,
+   or at once with the **Seen** button.
+
+<img src="store/pictures/2-seen.png" width="720" alt="The Seenly window with the list of finished episodes and films">
+
+| Problem | What to do |
+|---|---|
+| "Manifest file is missing or unreadable" | You chose the outer folder. Choose `extension`, the one that holds `manifest.json`. |
+| "Nothing playing" during a video | Reload the page, and check that **Track** and **Track on** this site are ticked. |
+| Gone after restarting Firefox | This is normal until it is signed: load it again. |
+| A newer version | Replace the folder with the new one, then press the reload arrow on the extensions page. |
+
+The pictures show an extension linked to a phone. A copy loaded straight from the public source folder has no
+`extension/server.json`, so it keeps its own list and does not show "Link to your phone". See
+[Sync the extension with your phone](#sync-the-extension-with-your-phone) for what is needed and the steps.
+
+### Sync the extension with your phone
+
+Finished episodes and films from the browser can be marked as seen in Seenly on the phone. The browser hands
+them to your Seenly account, and the phone picks them up the next time it syncs. The browser and the phone do
+not need to be on the same network or open at the same time.
+
+It goes one way: the browser can add what you finished, but it cannot read or change your library. Nothing is
+taken out of the phone's library, and the browser keeps its own "Seen" list as well.
+
+> [!NOTE]
+> This is not "Sync with PC" in the Profile. That pairs the paused web app over your own Wi-Fi (see
+> [The web app](#the-web-app-paused)). The extension uses the account server instead.
+
+**What you need**
+
+1. **Seenly 1.7.1 or newer on the phone, signed in to an account.** Official APK releases from 1.7.1 on
+   include the account server. In the app, open the **Profile** (the person button at the top of **Now** or
+   **Diary**) and create an account or sign in. A build made without the server address has no account section.
+2. **Extension 0.4.0 or newer with the account server's address.** The extension folder must contain
+   `server.json`:
+
+   ```json
+   { "url": "https://your-seenly-server" }
+   ```
+
+   Git leaves this file out of the public source, so a copy loaded directly from the ZIP does not show
+   **Link to your phone**. `node store/pack.mjs` includes `server.json` in the store packages when the file is
+   present. Both the phone and the extension must use the same server.
+
+**Link the browser (one time per browser)**
+
+1. On the phone, open **Profile**, make sure you are signed in, and press **Link a browser** under
+   **Linked browsers**. A one-time code such as `ABCD-2345` appears. It works once for 10 minutes, and only
+   the newest code works. Leave this page open: it changes by itself when the browser uses the code.
+2. On the computer, press the **Seenly** button beside the address bar and find **Link to your phone**.
+3. Type the code from the phone (the dash is optional) and press **Link**. In Firefox, allow the permission to
+   send browsing activity when it asks.
+4. The phone changes by itself to "*browser* is linked" and shows what the browser handed in under
+   **Just arrived**. Everything already in the browser's **Seen** list is sent at this point, and anything you
+   finish later is sent automatically.
+5. Press **Done**. The browser stays listed under **Linked browsers**; you can unlink it there at any time.
+
+**What happens on the phone**
+
+- The phone collects the finished titles the next time it syncs: when you open Seenly while online, a few
+  seconds after a library change, or with **Save now** on the Profile.
+- Each title is recognised and marked as seen. If Seenly cannot tell which title it is (or the title is
+  unknown), it waits under **Play and track → What was this?** for you to choose, and remembers the answer for
+  that name. Titles waiting for a connection say so there until the phone can look them up. The same screen is
+  **Play and track** in the Profile.
+- The extension can send what you finish and nothing else. It sends the title, season, episode, length, time
+  and whether it was on an anime site, never the site or page address. It does not send unfinished videos or
+  anything from switched-off sites. Up to 10 browsers can be linked to one account.
+- If the browser is offline or the phone has not collected yet, the extension keeps the entries and tries
+  again by itself. The **Seen** heading shows how many were sent to your account.
+
+**Unlink or end a link**
+
+- In the extension: open the Seenly button, press **Unlink** under the linked browser.
+- On the phone: **Profile → Linked browsers → Unlink** beside that browser.
+- Changing the password, recovering the account, **Sign out everywhere**, or deleting the account also ends all
+  browser links; link the browser again with a new code. **Sign out** on this phone alone does not unlink
+  browsers.
+- Titles already delivered stay in the phone's library. Removing the extension deletes what it kept in the
+  browser.
+
+| Problem | What to do |
+|---|---|
+| No **Link to your phone** in the extension | The extension is older than 0.4.0, or `extension/server.json` is missing or has no `url`. Add the file to the extension folder and reload the extension on its extensions page. |
+| No account section on the phone | That build has no account server. Install the official 1.7.1+ APK, or build with `-Pseenly.cloud=https://...`. Use the same server in `extension/server.json`. |
+| "That code is not right, or it is older than ten minutes" | Press **New code** on the phone and type the newest code. A code works only once and only for 10 minutes. |
+| "The link was ended on the phone" | The browser was unlinked, or the account password changed. Press **Link a browser** for a new code. |
+| "Ten browsers are linked already" | Unlink one under **Profile → Linked browsers**, then link again. |
+| Firefox says it needs permission, or sending is switched off | Allow the website content/activity permission for Seenly in Firefox's add-on settings, or link again and accept the permission prompt. |
+| Nothing shows up on the phone | Open Seenly while online on the same account; check the browser is listed under **Profile → Linked browsers**. Look in **Play and track** for titles waiting for a connection or under **What was this?**. |
+| Extension says the account is full | Open Seenly on the phone while online so it collects what is waiting, then try again in the extension. |
+
+**Try it on this computer:** start the localhost phone with `node livephone/start.mjs` (it also runs the
+account server at `http://127.0.0.1:4760`), make a copy of the `extension` folder, put
+`{ "url": "http://127.0.0.1:4760" }` in the copy's `server.json`, load that copy in the browser, and link it
+from the Profile as above. To run your own server, use `node server/local.mjs` or `npx wrangler deploy` (see
+[Optional account](#optional-account)).
 
 ---
 
@@ -184,7 +338,7 @@ its manifest asks Android (12 and later) to send it none.
 
 ### Optional account
 
-A build without a server address does not show the Account page.
+The account is in the Profile, opened from Now or Diary. A build without a server address leaves it out.
 
 - Sign-in is a name and a password, without an email address. A recovery code, shown once, is
   the only way back in after a forgotten password.
@@ -210,15 +364,7 @@ node --test server/test/*.mjs
 
 ---
 
-## Build and install
-
-### Install from GitHub Releases
-
-1. Open [Releases](https://github.com/fax-solo/seenly/releases/latest).
-2. Download `seenly-<version>.apk`.
-3. Install it on a device running Android 8.0 or newer. You may need to allow
-   installation from your browser or file manager.
-4. Optionally verify the download against `SHA256SUMS`.
+## Build from source
 
 ### Requirements
 
@@ -295,7 +441,7 @@ two everything is still tested and built, but nothing is released.
 | --- | --- |
 | `SIGNING_KEY` | `seenly.jks`, as base64 |
 | `SIGNING_PROPERTIES` | the text of `signing.properties` |
-| `SEENLY_CLOUD` | optional: the address of the account server; without it there is no Account page |
+| `SEENLY_CLOUD` | optional: the address of the account server; without it the Profile has no account |
 
 ### Build memory note
 
@@ -338,6 +484,8 @@ memory, stop other Gradle/Kotlin daemons before running tests or lint.
 
 ### The extension
 
+To install it, see [Browser extension](#browser-extension-chrome-and-firefox).
+
 `extension/` notices the episodes and films you watch in the browser and remembers them. It needs
 nothing else: no program on the PC and no account. The button shows what is
 playing, with "Seen" to mark it at once and "Ignore it" for what is no series or film, and everything
@@ -347,21 +495,15 @@ you have seen.
   parts, adverts, episodes under 4 minutes, films under 40, and sites such as YouTube are left out.
 - Everything stays in the browser unless you link it, and removing the extension deletes it. Firefox switches the
   extension off when it closes, until Mozilla has signed it: load it again and the list is back.
-- **Linking it to the phone** (0.4.0) is optional: on the phone, "Link a browser" on the Account page
+- **Linking it to the phone** (0.4.0) is optional: on the phone, "Link a browser" in the Profile
   shows a one-time code; type it under "Link to your phone" in the extension. Finished titles then go
   through the account server to the phone, which marks them as seen, or asks when it does not know the
-  name. A linked browser can only hand in titles; it cannot read the library. The link needs an app
-  built with the server address, and `extension/server.json` with `{ "url": "https://..." }`, which git
-  leaves out. To try it on this computer, use a copy of the extension with `http://127.0.0.1:4760` there and the
-  localhost phone.
+  name. A linked browser can only hand in titles; it cannot read the library. This needs an app built
+  with the server address and `extension/server.json` in the extension. Step-by-step instructions,
+  requirements and fixes are in
+  [Sync the extension with your phone](#sync-the-extension-with-your-phone).
 - What it keeps is described in [extension/PRIVACY.md](extension/PRIVACY.md). `node store/pack.mjs` makes the
   packages for the Firefox and Chrome stores, and [store/STORE.md](store/STORE.md) holds the texts and steps.
-
-- **Chrome, Edge, Brave:** open `chrome://extensions`, turn on Developer mode, choose
-  "Load unpacked" and pick the `extension` folder.
-- **Firefox:** open `about:debugging#/runtime/this-firefox`, choose "Load Temporary
-  Add-on" and pick `extension/manifest.json`. If the Seenly button asks for website
-  access, allow it. Do this again after each start of Firefox.
 
 `node --test extension/test/*.mjs` runs its tests.
 
