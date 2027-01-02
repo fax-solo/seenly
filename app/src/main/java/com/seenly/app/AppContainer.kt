@@ -51,6 +51,7 @@ import com.seenly.app.data.repository.MetadataEnricher
 import com.seenly.app.data.repository.StatisticsRepositoryImpl
 import com.seenly.app.data.repository.WatchRepositoryImpl
 import com.seenly.app.data.trakt.TraktImportRepositoryImpl
+import com.seenly.app.data.update.UpdateChecker
 import com.seenly.app.domain.repository.BackupRepository
 import com.seenly.app.domain.repository.CatalogRepository
 import com.seenly.app.domain.model.AppLanguage
@@ -238,6 +239,10 @@ class AppContainer(
             scope = scope,
             isSignedIn = { cloudRepository.state.value.signedIn },
         )
+    }
+
+    val updateChecker: UpdateChecker by lazy {
+        UpdateChecker(http = okHttpClient, dispatchers = dispatchers)
     }
 
     val cloudRepository: CloudRepository get() = account

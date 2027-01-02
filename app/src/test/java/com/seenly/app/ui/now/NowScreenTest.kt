@@ -131,4 +131,18 @@ class NowScreenTest {
         compose.onNode(hasText("Browse titles")).performClick()
         see(hasText("Search films, series, anime"))
     }
+
+    @Test
+    fun `dropping a show removes it from ready to watch and puts it under Dropped`() {
+        show("Harbour Lights", 6, seenDaysAgo = 1)
+        open()
+        see(hasText("1 ready to watch"))
+        compose.onNode(hasText("Drop")).performClick()
+        see(hasText("Dropped"))
+        see(hasText("Harbour Lights"))
+        compose.waitUntilDoesNotExist(hasText("1 ready to watch"), 15_000)
+
+        compose.onNode(hasText("Undo")).performClick()
+        see(hasText("1 ready to watch"))
+    }
 }

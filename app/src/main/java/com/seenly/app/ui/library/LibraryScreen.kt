@@ -1,7 +1,9 @@
 package com.seenly.app.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -112,6 +115,9 @@ fun LibraryScreen(
         searching = false
         viewModel.setQuery("")
     }
+    BackHandler(enabled = !searching && state.filter.statuses.size == 1) {
+        viewModel.setStatuses(emptySet())
+    }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(title = stringResource(R.string.library_title)) {
@@ -177,7 +183,10 @@ fun LibraryScreen(
                 val scale = fontScale.coerceIn(1f, 1.5f)
                 val wide = ((maxWidth.value - 2 * EDGE) / scale).toInt()
                 val byStatus = remember(state.entries) { state.entries.groupBy { it.status } }
-                val lines = remember(byStatus, wide) { byStatus.mapValues { (_, tapes) -> shelfLines(tapes, wide, SHELF_GAP, ::tapeWidth) } }
+                val expanded = state.filter.statuses.size == 1
+                val lines = remember(byStatus, wide, expanded) {
+                    if (expanded) byStatus.mapValues { (_, tapes) -> shelfLines(tapes, wide, SHELF_GAP, ::tapeWidth) } else emptyMap()
+                }
                 LazyColumn(state = list, contentPadding = PaddingValues(start = EDGE.dp, end = EDGE.dp, bottom = 24.dp)) {
                     item(key = "views") {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -196,8 +205,46 @@ fun LibraryScreen(
                     shelfOrder.forEach { status ->
                         val titles = byStatus[status].orEmpty()
                         if (titles.isEmpty()) return@forEach
-                        item(key = status.name) { BlockTitle(watchStatusLabel(status), note = formatNumber(titles.size)) }
-                        if (asList) {
+                        item(key = status.name) {
+                            ShelfCategoryHeader(
+                                title = watchStatusLabel(status),
+                                count = formatNumber(titles.size),
+                                showSeeAll = !expanded,
+                                onSeeAll = { viewModel.setStatuses(setOf(status)) },
+                            )
+                        }
+                        if (!expanded) {
+                            item(key = "row_${status.name}") {
+                                if (asList) {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                    ) {
+                                        items(titles, key = { it.media.id }) { entry ->
+                                            ShelfRow(
+                                                entry = entry,
+                                                note = shelfNote(entry),
+                                                onOpen = { onOpenMedia(entry.media.id) },
+                                                modifier = Modifier.width(260.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(SHELF_GAP.dp),
+                                            verticalAlignment = Alignment.Bottom,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            items(titles, key = { it.media.id }) { entry ->
+                                                StandingTape(entry, scale, shelfNote(entry)) { onOpenMedia(entry.media.id) }
+                                            }
+                                        }
+                                        Box(Modifier.fillMaxWidth().height(6.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                                    }
+                                }
+                            }
+                        } else if (asList) {
                             items(titles, key = { it.media.id }) { entry ->
                                 ShelfRow(entry, shelfNote(entry), onOpen = { onOpenMedia(entry.media.id) }, modifier = Modifier.animateItem().padding(bottom = 3.dp))
                             }
@@ -223,6 +270,27 @@ fun LibraryScreen(
             onRating = viewModel::setMinimumRating,
             onClear = viewModel::clearFilters,
         )
+    }
+}
+
+@Composable
+private fun ShelfCategoryHeader(
+    title: String,
+    count: String,
+    showSeeAll: Boolean,
+    onSeeAll: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = MaterialTheme.typography.headlineSmall
+        Text(text = title, style = style, modifier = Modifier.weight(1f))
+        Text(text = count, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (showSeeAll) {
+            TextButton(onClick = onSeeAll) { Text(stringResource(R.string.see_all)) }
+        }
     }
 }
 

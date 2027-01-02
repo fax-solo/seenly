@@ -811,4 +811,12 @@
         <item quantity="many">لم يُعثر على %1$d عملًا</item>
         <item quantity="other">لم يُعثر على %1$d عمل</item>
     </plurals>
+    <string name="see_all">عرض الكل</string>
+    <string name="now_drop">ترك</string>
+    <string name="title_dropped">تم ترك %1$s</string>
+    <string name="update_check">التحقق من التحديثات</string>
+    <string name="update_checking">جارٍ التحقق…</string>
+    <string name="update_latest">أنت على أحدث إصدار (%1$s)</string>
+    <string name="update_available">الإصدار %1$s متاح الآن</string>
+    <string name="update_download">تنزيل التحديث</string>
 </resources>

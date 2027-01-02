@@ -97,7 +97,7 @@ internal fun ShelfLine(entries: List<LibraryEntry>, scale: Float, note: @Composa
 }
 
 @Composable
-private fun StandingTape(entry: LibraryEntry, scale: Float, note: String, onOpen: () -> Unit) {
+internal fun StandingTape(entry: LibraryEntry, scale: Float, note: String, onOpen: () -> Unit) {
     val title = entry.media.title
     val colors = tapeColors(title)
     val part = entry.seenPart

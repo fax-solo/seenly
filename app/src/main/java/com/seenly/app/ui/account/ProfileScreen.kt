@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -149,7 +150,7 @@ fun ProfileScreen(
         ) {
             if (!linking && linked == null) RoundButton(Icons.Rounded.Settings, stringResource(R.string.settings_title), onOpenSettings)
         }
-        if (state.working || account.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.working || state.checkingUpdate || account.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         appErrorText(state.error)?.let { ErrorBanner(message = it, onDismiss = viewModel::dismiss) }
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(start = EDGE, end = EDGE, top = 4.dp, bottom = 32.dp),
@@ -183,6 +184,7 @@ fun ProfileScreen(
                         Line(R.string.backup_title, onClick = onOpenBackup)
                         Line(R.string.tracking_title, onClick = onOpenTracking)
                         Line(R.string.sync_title, onClick = onOpenPcSync)
+                        UpdateLine(state = state, onCheck = viewModel::checkForUpdate)
                     }
                     About(usesTmdb = account.available)
                 }
@@ -404,6 +406,40 @@ private fun Device(name: String, note: String, end: @Composable () -> Unit = {})
         Quiet(note)
     }
     end()
+}
+
+@Composable
+private fun UpdateLine(state: AccountUiState, onCheck: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val update = state.availableUpdate
+    val noteText = when {
+        state.checkingUpdate -> stringResource(R.string.update_checking)
+        update != null -> stringResource(R.string.update_available, update.version)
+        state.updateChecked -> stringResource(R.string.update_latest, BuildConfig.VERSION_NAME)
+        else -> stringResource(R.string.more_version, BuildConfig.VERSION_NAME)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(enabled = !state.checkingUpdate, role = Role.Button) {
+                if (update != null) runCatching { uriHandler.openUri(update.url) } else onCheck()
+            }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(if (update != null) R.string.update_download else R.string.update_check),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (update != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+            Quiet(noteText)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

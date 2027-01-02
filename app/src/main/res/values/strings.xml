@@ -723,4 +723,12 @@
         <item quantity="one">%1$d title not found</item>
         <item quantity="other">%1$d titles not found</item>
     </plurals>
+    <string name="see_all">See all</string>
+    <string name="now_drop">Drop</string>
+    <string name="title_dropped">%1$s dropped</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You are on the latest version (%1$s)</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_download">Download update</string>
 </resources>

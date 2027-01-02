@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -61,6 +62,7 @@ internal fun ReadyTape(
     modifier: Modifier = Modifier,
     /** Its poster in front, for a list of search results. */
     poster: Boolean = false,
+    onDrop: (() -> Unit)? = null,
 ) {
     val media = item.entry.media
     val colors = tapeColors(media.title)
@@ -104,6 +106,19 @@ internal fun ReadyTape(
                 Text(text = whatIsLeft(item), style = typography.bodySmall, fontWeight = FontWeight.Medium, color = Ink)
             }
             NextButton(item, colors.strong, open, onSeen)
+        }
+        AnimatedVisibility(open && onDrop != null, enter = expandVertically(), exit = shrinkVertically()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.strong.copy(alpha = 0.25f))
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = { onDrop?.invoke() }) {
+                    Text(stringResource(R.string.now_drop), color = Ink, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }

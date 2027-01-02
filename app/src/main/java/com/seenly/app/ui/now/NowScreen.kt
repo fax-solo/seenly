@@ -68,6 +68,7 @@ import com.seenly.app.ui.navigation.OnTabAgain
 import com.seenly.app.ui.seenlyViewModel
 
 private const val COMING_SHOWN = 5
+private const val DROPPED_SHOWN = 5
 
 @Composable
 fun NowScreen(
@@ -102,6 +103,12 @@ fun NowScreen(
         val mark = state.lastMark ?: return@LaunchedEffect
         val answer = snackbar.showSnackbar(markText.orEmpty(), undoLabel, duration = SnackbarDuration.Short)
         if (answer == SnackbarResult.ActionPerformed) viewModel.undo(mark) else viewModel.markShown()
+    }
+    val droppedText = state.lastDropped?.let { (_, title) -> stringResource(R.string.title_dropped, title) }
+    LaunchedEffect(state.lastDropped) {
+        val dropped = state.lastDropped ?: return@LaunchedEffect
+        val answer = snackbar.showSnackbar(droppedText.orEmpty(), undoLabel, duration = SnackbarDuration.Short)
+        if (answer == SnackbarResult.ActionPerformed) viewModel.undoDrop(dropped.first) else viewModel.dropShown()
     }
 
     if (state.loading) {
@@ -187,6 +194,10 @@ fun NowScreen(
                             openId = open
                             viewModel.markNext(item)
                         },
+                        onDrop = {
+                            openId = null
+                            viewModel.drop(item)
+                        },
                         modifier = Modifier.animateItem().padding(bottom = 4.dp),
                     )
                 }
@@ -221,6 +232,25 @@ fun NowScreen(
                     )
                 }
                 items(state.planned, key = { "planned_${it.media.id}" }) { entry ->
+                    QuietTape(
+                        title = entry.media.title,
+                        note = mediaTypeLabel(entry.media.type),
+                        onClick = { onOpenMedia(entry.media.id) },
+                        modifier = Modifier.animateItem().padding(bottom = 4.dp),
+                    )
+                }
+            }
+            if (state.dropped.isNotEmpty()) {
+                item(key = "dropped") {
+                    SectionHeader(
+                        title = stringResource(R.string.status_dropped),
+                        actionLabel = stringResource(R.string.see_all),
+                        onAction = onOpenLibrary,
+                        modifier = Modifier.padding(top = 16.dp),
+                        margin = 6.dp,
+                    )
+                }
+                items(state.dropped.take(DROPPED_SHOWN), key = { "dropped_${it.media.id}" }) { entry ->
                     QuietTape(
                         title = entry.media.title,
                         note = mediaTypeLabel(entry.media.type),

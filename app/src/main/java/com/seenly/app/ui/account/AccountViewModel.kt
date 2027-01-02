@@ -7,6 +7,7 @@ import com.seenly.app.AppContainer
 import com.seenly.app.R
 import com.seenly.app.core.common.AppError
 import com.seenly.app.core.common.Outcome
+import com.seenly.app.data.update.UpdateInfo
 import com.seenly.app.domain.model.LibraryEntry
 import com.seenly.app.domain.model.TrackedVideo
 import com.seenly.app.domain.model.WatchStatus
@@ -34,6 +35,9 @@ data class AccountUiState(
     val linking: Boolean = false,
     /** The browser that has just been linked with the code. */
     val linked: LinkedBrowser? = null,
+    val checkingUpdate: Boolean = false,
+    val updateChecked: Boolean = false,
+    val availableUpdate: UpdateInfo? = null,
 )
 
 /** The top of the profile. */
@@ -42,6 +46,7 @@ data class ShelfInShort(val titles: List<LibraryEntry> = emptyList(), val minute
 class AccountViewModel(container: AppContainer) : ViewModel() {
 
     private val cloud = container.cloudRepository
+    private val updates = container.updateChecker
     val account = cloud.state
 
     private val _state = MutableStateFlow(AccountUiState())
@@ -82,6 +87,21 @@ class AccountViewModel(container: AppContainer) : ViewModel() {
     fun signOut(everywhere: Boolean) = run { cloud.signOut(everywhere) }
     fun delete(password: String) = run(R.string.account_deleted) { cloud.deleteAccount(password) }
     fun dismiss() = _state.update { it.copy(error = null, done = null) }
+
+    fun checkForUpdate() {
+        if (_state.value.checkingUpdate) return
+        _state.update { it.copy(checkingUpdate = true, error = null) }
+        viewModelScope.launch {
+            when (val res = updates.checkLatest()) {
+                is Outcome.Success -> _state.update {
+                    it.copy(checkingUpdate = false, updateChecked = true, availableUpdate = res.value)
+                }
+                is Outcome.Failure -> _state.update {
+                    it.copy(checkingUpdate = false, error = res.error)
+                }
+            }
+        }
+    }
 
     private fun enter(ask: suspend () -> Outcome<Unit>) = run {
         val entered = ask()

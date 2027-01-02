@@ -114,4 +114,18 @@ class ShelfTest {
         compose.onNode(hasText("Clear filters")).performClick()
         see(hasContentDescription("Dark", substring = true))
     }
+
+    @Test
+    fun `see all expands a horizontal category and shows dropped titles`() {
+        val dropped = add("TV_SERIES", "Forgotten Show")
+        runBlocking { container.watchRepository.setStatus(dropped, WatchStatus.DROPPED) }
+        add("MOVIE", "Arrival", seen = true)
+        compose.setContent { SeenlyTheme(darkTheme = true) { LibraryScreen(container, {}, {}, {}) } }
+        see(hasText("Dropped"))
+        see(hasText("See all"))
+        compose.onAllNodes(hasText("See all"))[0].performClick()
+        see(hasText("Clear filters"))
+        compose.onNode(hasText("Clear filters")).performClick()
+        see(hasText("Dropped"))
+    }
 }
